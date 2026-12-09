@@ -1,34 +1,63 @@
 {
   "name": "opentrader-lite",
-  "version": "0.1.0",
+  "version": "0.6.0",
+  "description": "Binance spot charting in the browser (SolidJS + lightweight-charts), from the OpenTrader source.",
   "private": true,
   "type": "module",
-  "description": "Lightweight crypto charting app: Binance data, PineScript scripts, TradingView-style drawings.",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
-    "gen:indicator-meta": "node scripts/gen-indicator-meta.mjs"
+    "postinstall": "node scripts/patch-libraries.mjs",
+    "dev": "vite --mode web",
+    "build": "NODE_OPTIONS=--max-old-space-size=6144 vite build --mode web",
+    "serve": "vite preview",
+    "dev:web": "vite --mode web",
+    "build:web": "NODE_OPTIONS=--max-old-space-size=6144 vite build --mode web",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:lock": "npm ci --dry-run --ignore-scripts",
+    "docs:script-api": "node scripts/script-api-page.mjs",
+    "i18n:extract": "node scripts/i18n.mjs extract",
+    "i18n:report": "node scripts/i18n.mjs report",
+    "i18n:prune": "node scripts/i18n.mjs prune",
+    "i18n:missing": "node scripts/i18n.mjs missing",
+    "i18n:merge": "node scripts/i18n.mjs merge",
+    "i18n:walk": "node scripts/i18n-walk.mjs"
+  },
+  "license": "MIT",
+  "author": "OpenTrader contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/deepentropy/opentrader.git"
+  },
+  "config": {
+    "drawingRef": "v0.11.2"
+  },
+  "overrides": {
+    "lightweight-charts-indicators": {
+      "oakscriptjs": "$oakscriptjs"
+    }
   },
   "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-store": "^2",
+    "acorn": "^8.19.0",
+    "fancy-canvas": "^2.1.0",
+    "flag-icons": "^7.5.0",
     "lightweight-charts": "^5.3.0",
-    "lightweight-charts-drawing": "^0.11.2",
     "lightweight-charts-indicators": "^0.28.1",
     "monaco-editor": "^0.55.1",
     "oakscriptjs": "^0.26.4",
     "solid-js": "^1.9.3"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "https-proxy-agent": "^9.1.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "@tauri-apps/cli": "^2.12.3",
+    "@twemoji/svg": "^15.0.0",
+    "tailwindcss": "^4.3.0",
     "typescript": "~5.6.2",
     "vite": "^6.0.3",
-    "vite-plugin-solid": "^2.11.0"
-  },
-  "overrides": {
-    "lightweight-charts-indicators": {
-      "oakscriptjs": "$oakscriptjs"
-    }
+    "vite-plugin-solid": "^2.11.0",
+    "vitest": "^5.0.4"
   }
 }

@@ -1,17 +1,76 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OpenTrader Lite</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232968ff'/%3E%3Cpath d='M6 22l6-8 5 5 9-11' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
-    />
-    <meta name="description" content="轻量级加密行情图表：Binance 数据、PineScript 脚本、TradingView 风格绘图。" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/src/assets/app-icon-32.png" />
+    <link rel="icon" type="image/png" sizes="256x256" href="/src/assets/app-icon-256.png" />
+    <link rel="apple-touch-icon" href="/src/assets/app-icon-256.png" />
+    <title>OpenTrader</title>
+    <!-- Splash: plain HTML + inline CSS so it paints before any script loads.
+         index.tsx fades it out once the App has rendered. -->
+    <style>
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0f0f0f;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        transition: opacity 200ms ease;
+      }
+      #splash.is-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-card {
+        width: 440px;
+        padding: 24px 28px 20px;
+        border-radius: 12px;
+        background: #ffffff;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        text-align: center;
+      }
+      .splash-card img {
+        display: block;
+        width: 100%;
+      }
+      .splash-version {
+        margin-top: 8px;
+        color: #6a6d78;
+        font-size: 13px;
+      }
+      /* The text waits for the interface language (index.tsx), so it is not shown in English first. */
+      #splash:not(.is-translated) .splash-version {
+        color: transparent;
+      }
+    </style>
   </head>
+
   <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="splash" role="status">
+      <div class="splash-card">
+        <img src="/docs/assets/banner.png" alt="OpenTrader" />
+        <div class="splash-version">Version <span data-no-translate>__APP_VERSION__</span></div>
+      </div>
+    </div>
+    <script>
+      // Only the main window shows the splash; detached chart windows load
+      // straight into their tabs, and a chart or widget embedded in another
+      // website (#338) straight into itself.
+      if (
+        (window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? "main") !== "main" ||
+        new URLSearchParams(location.search).get("view") === "embed"
+      ) {
+        document.getElementById("splash")?.remove();
+      }
+    </script>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+
+    <script src="/src/index.tsx" type="module"></script>
   </body>
 </html>

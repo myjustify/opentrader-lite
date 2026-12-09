@@ -32,3 +32,9 @@ pnpm-debug.log*
 .vite/
 .cache/
 *.tsbuildinfo
+dist-web/
+/tmp/
+.tmp/
+
+# 冒烟验证的截图（scripts/smoke.mjs）
+smoke.png
