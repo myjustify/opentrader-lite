@@ -161,14 +161,26 @@ describe("notifications view", () => {
     const n = createNotificationsState(rule({ sound: "", popup: true }), null);
     n.open();
     expect(n.draft()).toMatchObject({ popup: true, soundOn: false, sound: "fired", webhookOn: false });
-    n.edit({ toast: false, soundOn: true, sound: "bell", soundDuration: 5 });
+    n.edit({ toast: false, soundOn: true, sound: "bell", soundDuration: 5, speak: true });
     expect(n.values().toast).toBe(true);
     expect(n.apply()).toBe(true);
-    expect(n.values()).toMatchObject({ toast: false, sound: "bell", soundDuration: 5 });
+    expect(n.values()).toMatchObject({ toast: false, sound: "bell", soundDuration: 5, speak: true });
     n.open();
-    n.edit({ soundOn: false });
+    n.edit({ soundOn: false, speak: false });
     n.apply();
     expect(n.values().sound).toBe("");
+    expect(n.values().speak).toBe(false);
+  });
+
+  it("speak defaults off and survives an edit that leaves it on", () => {
+    const n = createNotificationsState(rule({ speak: true }), null);
+    n.open();
+    expect(n.draft().speak).toBe(true);
+    n.edit({ toast: false });
+    expect(n.apply()).toBe(true);
+    expect(n.values().speak).toBe(true);
+    const off = createNotificationsState(undefined, null);
+    expect(off.values().speak).toBe(false);
   });
 
   it("a webhook URL must be http(s) to apply or save", () => {

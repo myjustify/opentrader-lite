@@ -85,6 +85,7 @@ import { isFullSymbol, isSupportedResolution, toFullSymbol } from "../../data/da
 import { SOUND_DURATIONS, SOUND_GROUP, SOUND_OPTIONS, isAlertSoundPlaying, playAlertSound, stopAlertSound } from "../../data/alert-sounds";
 import { alertSettings } from "../../data/alert-settings";
 import { ensureNotificationPermission } from "../../data/alert-delivery";
+import { speakAlert } from "../../data/alert-speech";
 import { attachDialogSize } from "./dialog-size";
 import { createDialogKeys } from "../../components/Dialog";
 import { createPopover } from "../../components/popover";
@@ -559,6 +560,8 @@ export function AlertDialog(props: Props) {
     stopAlertSound();
     if (!was) playAlertSound(key, { preview: true });
   };
+  /** Read a sample alert message aloud, so the user can check the voice before saving. */
+  const previewSpeech = () => speakAlert(translate("This is what your alert will sound like."));
   const [symbolEdit, setSymbolEdit] = createSignal(!((existing?.symbol ?? props.symbol ?? "").trim()));
 
   const isPct = () => isPercentOperator(fields.op);
@@ -775,6 +778,7 @@ export function AlertDialog(props: Props) {
       ...msg.saved(preview(), isCallsOnly()),
       sound: n.sound,
       soundDuration: n.sound ? n.soundDuration : 0,
+      speak: n.speak,
       popup: n.popup,
       toast: n.toast,
       schedule: n.schedule ?? undefined,
@@ -874,7 +878,7 @@ export function AlertDialog(props: Props) {
   const notificationsText = () => {
     const n = notify.values();
     // Each word translated here: the row shows them joined (data-no-translate).
-    const words = [n.popup && translate("Notification"), n.toast && translate("Toasts"), n.webhookOn && translate("Webhook"), n.sound && translate("Sound")];
+    const words = [n.popup && translate("Notification"), n.toast && translate("Toasts"), n.webhookOn && translate("Webhook"), n.sound && translate("Sound"), n.speak && translate("Speech")];
     const on = listText(words.filter((w): w is string => !!w));
     if (!on) return translate("None");
     return n.schedule ? translateWith("Scheduled: {0}", on) : on;
@@ -1421,6 +1425,11 @@ export function AlertDialog(props: Props) {
                 <input type="checkbox" checked={notify.draft().soundOn} onChange={() => notify.edit({ soundOn: !notify.draft().soundOn })} />
                 <span class="ad-check-title">Play sound</span>
                 <span class="ad-check-desc">Plays an audio cue when your alert triggers.</span>
+              </label>
+              <label class="ad-check">
+                <input type="checkbox" checked={notify.draft().speak} onChange={() => notify.edit({ speak: !notify.draft().speak })} />
+                <span class="ad-check-title">Speech <button type="button" class="ad-icon-btn" aria-label="Preview speech" onClick={(e) => { e.preventDefault(); e.stopPropagation(); previewSpeech(); }}>{arrow("M4 7h3l4-3v10l-4-3H4V7z M12 6a4 4 0 0 1 0 6")}</button></span>
+                <span class="ad-check-desc">Reads the alert message aloud when it triggers.</span>
               </label>
               <Show when={notify.draft().soundOn}>
                 <div class="ad-pair ad-pair--sound ad-indent">

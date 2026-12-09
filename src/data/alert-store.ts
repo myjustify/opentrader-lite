@@ -206,6 +206,8 @@ export type AlertRule = {
   sound: string;
   /** Seconds the sound keeps playing, started again each time it ends (0 or unset = once). */
   soundDuration?: number;
+  /** Speak the alert message aloud on fire (browser Web Speech API). Unset = off. */
+  speak?: boolean;
   /** Show a desktop/OS notification on fire (vs. toast + log only). */
   popup: boolean;
   /** Show the in-app toast on fire (reference "Show toast notification"); unset = on. */

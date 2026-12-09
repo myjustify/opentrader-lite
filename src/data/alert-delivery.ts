@@ -10,6 +10,7 @@ import { alertStore, alertWebhook, type AlertRule, type WebhookOutcome } from ".
 import { inSchedule } from "./alert-schedule";
 import { alertSettings } from "./alert-settings";
 import { playAlertSound } from "./alert-sounds";
+import { speakAlert } from "./alert-speech";
 import { translateWith } from "../i18n/translator";
 import { defaultAlertMessage, describeCondition, positionHit, POSITION_LEVEL_NAMES } from "./alert-condition";
 import { chartBars, type ChartBar } from "./chart-state-registry";
@@ -257,6 +258,10 @@ function sendFire(rule: AlertRule, price: number, barTime: number | null, messag
   if (!inSchedule(rule.schedule, offline ? offline.fireTime : now)) return;
 
   if (!offline) playAlertSound(rule.sound, { duration: rule.soundDuration ?? 0 });
+
+  // Speech — read the filled-in alert message aloud. Independent of the sound bank: it speaks even when no sound
+  // is chosen, as long as the rule opted in and the browser has the Web Speech API.
+  if (!offline && rule.speak) speakAlert(message);
 
   // Webhook — not waited on; a failing endpoint must not affect local delivery.
   // Its outcome is written on the event. An offline fire is posted too, with

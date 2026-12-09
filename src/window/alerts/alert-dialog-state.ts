@@ -192,6 +192,8 @@ export type NotificationValues = {
   /** The sound ("" for none) and how long it plays. */
   sound: string;
   soundDuration: number;
+  /** Speak the alert message aloud on fire. */
+  speak: boolean;
 };
 /** The view's copy: the sound chosen stays while "Play sound" is off. */
 export type NotificationDraft = NotificationValues & { soundOn: boolean };
@@ -209,6 +211,7 @@ export function createNotificationsState(existing: AlertRule | undefined, webhoo
     webhookUrl: webhook ?? "",
     sound: existing?.sound ?? "fired",
     soundDuration: existing?.soundDuration ?? 0,
+    speak: existing?.speak ?? false,
   });
   const [draft, setDraft] = createSignal<NotificationDraft>({ ...values(), soundOn: true });
   const [customSchedule, setCustomSchedule] = createSignal<CustomSchedule | null>(null);
