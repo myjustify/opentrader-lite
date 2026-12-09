@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { ChartController, type ChartTheme, type StudyRow } from './chart/controller';
 import { feed } from './data/feed';
-import { INTERVALS, type Bar, type Interval, type Ticker } from './data/types';
+import { INTERVALS, intervalTv, type Bar, type Interval, type Ticker } from './data/types';
 import { applyTheme, patchSettings, settings } from './stores/settings';
 import { Icon } from './components/Icons';
 import { ToastHost, toast } from './components/ui';
@@ -117,6 +117,7 @@ export default function App() {
       if (seq !== reqSeq || !ctrl) return;
       const info = feed.info(settings.symbol);
       ctrl.setSymbolInfo(info?.pricePrecision ?? 2, info?.tickSize ?? 0.01);
+      ctrl.setChartContext(settings.symbol, intervalTv(settings.interval));
       ctrl.setData(bars);
       setBarCount(bars.length);
       setLastBar(bars[bars.length - 1] ?? null);

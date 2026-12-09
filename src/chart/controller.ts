@@ -80,6 +80,9 @@ export class ChartController {
   private minMove = 0.01;
   private theme: ChartTheme;
   private disposed = false;
+  /** 传给指标计算的图表上下文：tickerid 影响脚本里的 syminfo，timeframe 影响周期归组 */
+  private ctxSymbol = '';
+  private ctxTimeframe = '15';
 
   constructor(host: HTMLElement, theme: ChartTheme, hooks: ControllerHooks = {}) {
     this.theme = theme;
@@ -153,6 +156,15 @@ export class ChartController {
     this.precision = precision;
     this.minMove = minMove;
     this.candle.applyOptions({ priceFormat: { type: 'price', precision, minMove } });
+  }
+
+  /**
+   * 指标计算要拿到当前图表上下文：timeframe 用 TradingView 写法（'15' / '240' / 'D'），
+   * twap / vwap 这类按周期重置的指标直接读它；写死一个值会让它们在别的周期上算错。
+   */
+  setChartContext(symbol: string, timeframe: string) {
+    this.ctxSymbol = symbol;
+    this.ctxTimeframe = timeframe;
   }
 
   setData(bars: Bar[]) {
@@ -301,7 +313,12 @@ export class ChartController {
         source: st.spec.source,
         bars: this.bars,
         inputs: st.spec.inputs,
-        chart: { timeframe: '15', timezone: 'UTC', tickerid: st.spec.title, mintick: this.minMove },
+        chart: {
+          timeframe: this.ctxTimeframe,
+          timezone: 'UTC',
+          tickerid: this.ctxSymbol ? `BINANCE:${this.ctxSymbol}` : st.spec.title,
+          mintick: this.minMove,
+        },
       });
       if (this.disposed || !this.studies.has(key)) return;
       st.error = undefined;
