@@ -47,6 +47,10 @@
   --up: #f23645;
   --down: #089981;
 
+  /* 绘图工具选中态：中性灰 pill（不是蓝色），深浅主题各一档 */
+  --ot-tool-active: #3d3d3d;
+  --ot-tool-active-hover: #4a4a4a;
+
   /* 兼容旧类名的别名 */
   --panel: var(--color-bg-primary);
   --panel-2: var(--color-toolbar-button-background-hover);
@@ -91,6 +95,9 @@
   --ot-legend-title-color: #0f0f0f;
 
   --ot-backdrop: rgba(0, 0, 0, 0.28);
+
+  --ot-tool-active: #ebebeb;
+  --ot-tool-active-hover: #dbdbdb;
 
   color-scheme: light;
 }
@@ -178,6 +185,7 @@ textarea {
   font-size: 14px;
   min-width: 0;
   overflow: hidden;
+  padding-right: 4px;
 }
 
 .brand {
@@ -403,7 +411,10 @@ textarea {
 }
 /* 选中的绘图工具：中性灰 pill（不是蓝色，对齐 opentrader 的 .selected） */
 .rail-btn.on::before {
-  background: #3d3d3d;
+  background: var(--ot-tool-active);
+}
+.rail-btn.on:hover:not(:disabled)::before {
+  background: var(--ot-tool-active-hover);
 }
 .rail-btn:disabled {
   opacity: 0.35;
@@ -524,18 +535,7 @@ textarea {
   color: var(--down);
 }
 
-/* 指标图例：一条一列，13px，值各自上色 */
-.study-legends {
-  position: absolute;
-  top: 48px;
-  left: 8px;
-  z-index: 3;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  max-width: calc(100% - 120px);
-  font-variant-numeric: tabular-nums;
-}
+/* 指标图例：接在 OHLC 之后，一条一列，13px，值各自上色 */
 .study-legend {
   display: flex;
   align-items: center;
@@ -864,16 +864,21 @@ textarea {
 
 /* ---------- flyout / popover ---------- */
 .flyout {
-  background: var(--ot-popover-bg);
+  background: #242424;
   border-radius: 6px;
-  box-shadow: var(--ot-popover-shadow);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
   padding: 6px 0;
   color: var(--color-text-primary);
   min-width: 190px;
   max-height: 70vh;
   overflow-y: auto;
   z-index: 60;
-  border: 1px solid var(--color-widget-border);
+  border: 1px solid #3d3d3d;
+}
+:root[data-theme='light'] .flyout {
+  background: #ffffff;
+  border-color: #e0e3eb;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
 }
 .flyout-title {
   padding: 8px 12px 4px;
@@ -1120,29 +1125,34 @@ textarea {
   border-color: var(--color-ot-blue);
 }
 
-/* ---------- 脚本抽屉 ---------- */
+/* ---------- 脚本抽屉（对齐 .oak-panel：chart | drawer | BottomBar） ---------- */
 .drawer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 46%;
-  min-height: 220px;
-  z-index: 20;
+  position: relative;
+  flex: 0 0 46%;
+  min-height: 200px;
   display: flex;
   flex-direction: column;
-  background: var(--color-bg-primary);
-  border-top: 1px solid var(--color-widget-border);
-  box-shadow: 0 -8px 24px var(--ot-shadow-40);
+  background: var(--ot-chart-bg);
+  border-top: 4px solid var(--color-widget-border);
+  min-width: 0;
 }
 .drawer-head {
-  height: 36px;
-  flex: 0 0 36px;
+  height: 30px;
+  flex: 0 0 30px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 8px;
+  gap: 4px;
+  padding: 0 6px 0 10px;
   border-bottom: 1px solid var(--color-widget-border);
+}
+.drawer-head .tbtn {
+  height: 26px;
+  min-width: 26px;
+  font-size: 12px;
+  padding: 0 8px;
+}
+.drawer-head .tbtn::before {
+  inset: 1px;
 }
 .drawer-tabs {
   display: flex;
@@ -1186,6 +1196,18 @@ textarea {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Monaco 首次加载时的占位（仅覆盖编辑区，加载完即移除） */
+.editor-loading {
+  position: absolute;
+  inset: 30px 0 96px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  pointer-events: none;
 }
 
 .console {

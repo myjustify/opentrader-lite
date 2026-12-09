@@ -11,6 +11,7 @@ import { Watchlist } from './watchlist/Watchlist';
 import { SymbolSearch } from './watchlist/SymbolSearch';
 import { IndicatorDialog } from './indicators/IndicatorDialog';
 import { StudySettingsDialog } from './indicators/StudySettingsDialog';
+import { loadStudySpecs, saveStudySpecs } from './indicators/store';
 import { ScriptPanel } from './scripts/ScriptPanel';
 import type { CatalogEntry } from './indicators/catalog';
 import { TOTAL_TOOLS } from './drawings/tools';
@@ -19,11 +20,11 @@ function themeOf(): ChartTheme {
   const dark = settings.theme === 'dark';
   const cn = settings.colors === 'cn';
   return {
-    bg: dark ? '#0b0e13' : '#ffffff',
-    grid: dark ? '#161b24' : '#f2f4f8',
-    border: dark ? '#222836' : '#e2e6ee',
-    text: dark ? '#d6dae3' : '#1d2330',
-    dim: dark ? '#8b93a5' : '#5c6478',
+    bg: dark ? '#0f0f0f' : '#ffffff',
+    grid: dark ? 'rgba(242, 242, 242, 0.2)' : '#f0f3fa',
+    border: dark ? '#2e2e2e' : '#e0e3eb',
+    text: dark ? '#dbdbdb' : '#0f0f0f',
+    dim: dark ? '#8c8c8c' : '#707070',
     up: cn ? '#f23645' : '#089981',
     down: cn ? '#089981' : '#f23645',
   };
@@ -82,10 +83,23 @@ export default function App() {
   let tickerTimer: number | undefined;
   let reqSeq = 0;
   let onKey: ((e: KeyboardEvent) => void) | null = null;
+  /** 指标复原完成前不写 localStorage（否则首次 recalcAll 的空列表会覆盖存档） */
+  let studiesRestored = false;
 
   const scopeKey = () => settings.symbol;
 
   // ---------- 数据加载 ----------
+
+  /** 上次会话留在图表上的指标：首次加载完 K 线后按 spec 重新挂回去 */
+  async function restoreStudies() {
+    if (!ctrl) return;
+    for (const spec of loadStudySpecs()) {
+      if (ctrl.hasStudy(spec.key)) continue;
+      await ctrl.addStudy(spec);
+    }
+    setStudies(ctrl.studyList());
+    saveStudySpecs(ctrl.studyList().map((r) => r.spec));
+  }
 
   async function loadChart() {
     if (!ctrl) return;
@@ -155,7 +169,11 @@ export default function App() {
     applyTheme();
     ctrl = new ChartController(host, themeOf(), {
       onCrosshair: (bar) => setHover(bar),
-      onStudies: (rows) => setStudies(rows),
+      onStudies: (rows) => {
+        setStudies(rows);
+        // 复原过程中不写盘，避免首次 recalcAll 的空列表把存档冲掉
+        if (studiesRestored) saveStudySpecs(rows.map((r) => r.spec));
+      },
       onDirty: () => {
         if (!ctrl) return;
         patchSettings({
@@ -172,13 +190,17 @@ export default function App() {
     setReady(true);
     await feed.symbols().catch(() => undefined);
     await loadChart();
+    await restoreStudies();
+    studiesRestored = true;
     refreshTickers();
 
     tickerTimer = window.setInterval(refreshTickers, 5000);
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
+      // 事件目标可能是 document / window（无 closest），也可能已被卸载
+      const el = e.target instanceof HTMLElement ? e.target : null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.closest('.monaco-editor'))) return;
+      if (el?.isContentEditable) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -294,6 +316,8 @@ export default function App() {
 
   const shown = () => hover() ?? lastBar();
   const digits = () => Math.min(8, Math.max(2, feed.info(settings.symbol)?.pricePrecision ?? 2));
+  const canUndo = () => (undoTick(), ctrl?.canUndo() ?? false);
+  const canRedo = () => (undoTick(), ctrl?.canRedo() ?? false);
   const changePct = () => {
     const b = shown();
     if (!b || !b.open) return 0;
@@ -348,7 +372,7 @@ export default function App() {
         <button
           class="tbtn"
           title="撤销 (Ctrl+Z)"
-          disabled={!(undoTick(), ctrl?.canUndo() ?? false)}
+          disabled={!canUndo()}
           onClick={() => {
             ctrl?.undo();
             setUndoTick((n) => n + 1);
@@ -360,7 +384,7 @@ export default function App() {
         <button
           class="tbtn"
           title="重做 (Ctrl+Shift+Z)"
-          disabled={!(undoTick(), ctrl?.canRedo() ?? false)}
+          disabled={!canRedo()}
           onClick={() => {
             ctrl?.redo();
             setUndoTick((n) => n + 1);
@@ -445,9 +469,8 @@ export default function App() {
                 量 <b>{shown()?.volume ? shown()!.volume.toFixed(2) : '—'}</b>
               </span>
             </div>
-          </div>
 
-          <div class="study-legends">
+            {/* 指标图例接在 OHLC 之后，同一列往下排（对齐 opentrader 的 .ot-legend-stack） */}
             <For each={studies().filter((s) => !s.error && s.spec.visible)}>
               {(s) => (
                 <div class="study-legend">
@@ -471,11 +494,12 @@ export default function App() {
           <Show when={status()}>
             <div class="chart-status">{status()}</div>
           </Show>
+        </div>
 
+          {/* 脚本抽屉：夹在图表与底栏之间（对齐 .oak-panel） */}
           <Show when={showScripts()}>
             <ScriptPanel onClose={() => setShowScripts(false)} onRun={runScript} />
           </Show>
-        </div>
 
           {/* 底栏 BottomBar：39px，贴在 chart-pane 底部 */}
           <div class="statusbar">

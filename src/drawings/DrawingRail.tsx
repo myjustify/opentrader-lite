@@ -30,8 +30,8 @@ export const DrawingRail: Component<{
 
   const close = () => setOpen(null);
   const onDocDown = (e: MouseEvent) => {
-    const el = e.target as HTMLElement;
-    if (!el.closest('.flyout') && !el.closest('.rail')) close();
+    const el = e.target instanceof Element ? e.target : null;
+    if (!el?.closest('.flyout') && !el?.closest('.rail')) close();
   };
   document.addEventListener('mousedown', onDocDown);
   onCleanup(() => document.removeEventListener('mousedown', onDocDown));

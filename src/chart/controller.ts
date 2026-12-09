@@ -89,7 +89,7 @@ export class ChartController {
         textColor: theme.dim,
         fontFamily:
           '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-        fontSize: 11,
+        fontSize: 12,
         attributionLogo: false,
       },
       grid: {
