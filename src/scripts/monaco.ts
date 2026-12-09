@@ -36,7 +36,6 @@ export function loadMonaco() {
             [/\b\d+(\.\d+)?\b/, 'number'],
             [/[a-zA-Z_$][\w$.]*/, { cases: { '@keywords': 'keyword', '@default': 'identifier' } }],
             [/[{}()[\]]/, '@brackets'],
-            [/[<>](?!@symbols)/, '@brackets'],
             [/[=!<>]=?/, 'operator'],
           ],
           string: [

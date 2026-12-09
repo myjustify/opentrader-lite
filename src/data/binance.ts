@@ -181,6 +181,9 @@ export function subscribeKline(
       }
     };
     ws.onclose = () => {
+      // 主动 unsubscribe 造成的关闭：它的 close 事件可能晚于「下一个订阅」的 open 才到，
+      // 这里再报 false 就会把新连接刚设好的「实时」状态刷掉。
+      if (closed) return;
       onState?.(false);
       schedule();
     };

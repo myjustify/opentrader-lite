@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onCleanup, onMount, type Component } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import { loadMonaco } from './monaco';
 import { loadScripts, newScript, saveScripts, type UserScript } from './store';
 import { Icon } from '../components/Icons';
@@ -16,6 +16,7 @@ export const ScriptPanel: Component<{
     { text: '脚本 API 与 PineScript v6 兼容：indicator / input / plot / ta / hline / color 等直接可用。', kind: 'info' },
   ]);
   const [busy, setBusy] = createSignal(false);
+  const [ready, setReady] = createSignal(false);
 
   let host!: HTMLDivElement;
   let editor: any = null;
@@ -64,6 +65,13 @@ export const ScriptPanel: Component<{
       scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
     });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => run());
+    setReady(true);
+  });
+
+  // 主题切换后跟着换编辑器的 vs / vs-dark
+  createEffect(() => {
+    const want = settings.theme === 'light' ? 'otl-light' : 'otl-dark';
+    if (ready() && monacoRef) monacoRef.editor.setTheme(want);
   });
 
   onCleanup(() => {
@@ -135,15 +143,15 @@ export const ScriptPanel: Component<{
               </button>
             )}
           </For>
-          <button class="rail-btn" title="新建脚本" onClick={addScript}>
-            <Icon name="plus" size={13} />
+          <button class="icon-btn" title="新建脚本" onClick={addScript}>
+            <Icon name="plus" size={14} />
           </button>
         </div>
         <button class="tbtn" onClick={removeActive} title="删除当前脚本">
-          <Icon name="trash" size={13} />
+          <Icon name="trash" size={14} />
         </button>
         <button class="tbtn" onClick={run} disabled={busy()}>
-          <Icon name="code" size={13} />
+          <Icon name="code" size={14} />
           {busy() ? '运行中…' : '运行 (⌘⏎)'}
         </button>
         <button class="tbtn" onClick={props.onClose} title="收起">
@@ -154,8 +162,8 @@ export const ScriptPanel: Component<{
       <div class="console">
         <For each={lines()}>{(l) => <div class={`console-line ${l.kind === 'err' ? 'err' : l.kind === 'ok' ? 'ok' : ''}`}>{l.text}</div>}</For>
       </div>
-      <Show when={!monacoRef}>
-        <div class="chart-status">正在加载编辑器…</div>
+      <Show when={!ready()}>
+        <div class="editor-loading">正在加载编辑器…</div>
       </Show>
     </div>
   );

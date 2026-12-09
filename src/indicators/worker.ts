@@ -22,15 +22,58 @@ const SCRIPT_VALUES = SCRIPT_NAMES.map((n) => (S as Record<string, unknown>)[n])
 
 const compiled = new Map<string, (...a: unknown[]) => void>();
 
+/** 行首不能当变量名的关键字（`if`/`for`/`return` 等） */
+const RESERVED = new Set([
+  'if', 'else', 'for', 'while', 'do', 'return', 'function', 'const', 'let', 'var', 'class',
+  'import', 'export', 'switch', 'case', 'default', 'break', 'continue', 'new', 'delete',
+  'typeof', 'void', 'in', 'of', 'instanceof', 'try', 'catch', 'finally', 'throw',
+  'await', 'async', 'yield', 'this', 'super',
+]);
+
+/**
+ * PineScript 的 `x = expr` 是「声明」，`x := expr` 才是「重新赋值」；
+ * 但函数体在严格模式下跑，裸赋值会抛 ReferenceError。逐行改写：
+ *   x = expr  → let x = expr
+ *   x := expr → x = expr
+ * 只认行首单个标识符，跳过 for / 解构 / 复合赋值 / 比较运算；
+ * 同一脚本里已声明过的名字不再重复加 let（用户自己写 let/const 也能混用）。
+ */
+function pineAssignments(src: string): string {
+  const declared = new Set<string>();
+  for (const m of src.matchAll(/^[ \t]*(?:let|const|var|function|class)[ \t]+([A-Za-z_$][\w$]*)/gm)) declared.add(m[1]);
+  return src
+    .split('\n')
+    .map((line) => {
+      const m = /^([ \t]*)([A-Za-z_$][\w$]*)([ \t]*)(:?=)(?![=>])/.exec(line);
+      if (!m) return line;
+      const name = m[2];
+      if (RESERVED.has(name)) return line;
+      const rest = line.slice(m[0].length);
+      const head = `${m[1]}let ${name}${m[3]}=${rest}`;
+      const plain = `${m[1]}${name}${m[3]}=${rest}`;
+      if (m[4] === ':=') {
+        if (declared.has(name)) return plain;
+        declared.add(name);
+        return head;
+      }
+      // 已声明：保持原样（这就是一次普通的重新赋值）
+      if (declared.has(name)) return line;
+      declared.add(name);
+      return head;
+    })
+    .join('\n');
+}
+
 function compile(source: string) {
   const hit = compiled.get(source);
   if (hit) return hit;
   // 去掉 oakscriptjs 的 import 行（这些名字已经作为参数注入）和 export 前缀
-  const body = source
+  const stripped = source
     .replace(/^[ \t]*import\b[^\n]*?from[ \t]*["']oakscriptjs[^"']*["'][ \t]*;?[ \t]*$/gm, '')
     .replace(/^[ \t]*export\s+(?=(?:const|let|var|function|class)\b)/gm, '');
-  // 语法错误在这里抛出，带行号
-  const fn = new Function(...SCRIPT_NAMES, `"use strict";\n${body}`);
+  const body = pineAssignments(stripped);
+  // 语法错误在这里抛出，带行号（严格模式指令与首行同行，保证行号不错位）
+  const fn = new Function(...SCRIPT_NAMES, `"use strict";${body}`);
   compiled.set(source, fn as (...a: unknown[]) => void);
   if (compiled.size > 40) compiled.delete(compiled.keys().next().value as string);
   return fn as (...a: unknown[]) => void;

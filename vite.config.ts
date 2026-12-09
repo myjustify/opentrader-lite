@@ -24,6 +24,12 @@ export default defineConfig({
   plugins: [solid()],
   worker: { format: 'es' },
   server: {
+    // 编辑器用「临时文件 + rename」方式落盘，fsevents 偶尔漏掉，改用轮询保证 HMR 一定生效
+    watch: {
+      usePolling: true,
+      interval: 250,
+      ignored: ['**/node_modules/**', '**/dist/**', '**/.git/**', '**/.workbuddy/**'],
+    },
     proxy: {
       '/binance-rest': {
         target: REST_TARGET,
