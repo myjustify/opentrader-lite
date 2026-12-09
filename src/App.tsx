@@ -85,6 +85,11 @@ export default function App() {
   let onKey: ((e: KeyboardEvent) => void) | null = null;
   /** 指标复原完成前不写 localStorage（否则首次 recalcAll 的空列表会覆盖存档） */
   let studiesRestored = false;
+  /** 上次落盘的 spec 序列化结果，实时重算不该每次都写 localStorage */
+  let lastSavedSpecs = '';
+  /** 实时推送触发的指标重算节流 */
+  let recalcTimer: number | undefined;
+  let recalcRunning = false;
 
   const scopeKey = () => settings.symbol;
 
@@ -98,6 +103,7 @@ export default function App() {
       await ctrl.addStudy(spec);
     }
     setStudies(ctrl.studyList());
+    lastSavedSpecs = JSON.stringify(ctrl.studyList().map((r) => r.spec));
     saveStudySpecs(ctrl.studyList().map((r) => r.spec));
   }
 
@@ -139,9 +145,26 @@ export default function App() {
         ctrl?.appendBar(bar);
         setLastBar(bar);
         setBarCount(ctrl?.barCount() ?? 0);
+        // 指标得跟着新 K 线走，否则曲线会停在加载那一刻
+        scheduleRecalc();
       },
       (connected) => setLive(connected),
     );
+  }
+
+  /** 实时推送每秒来一两次，重算按 1s 节流，避免把 worker 打满 */
+  function scheduleRecalc() {
+    if (recalcTimer || !ctrl || !studies().length) return;
+    recalcTimer = window.setTimeout(async () => {
+      recalcTimer = undefined;
+      if (recalcRunning) return scheduleRecalc();
+      recalcRunning = true;
+      try {
+        await ctrl?.recalcAll();
+      } finally {
+        recalcRunning = false;
+      }
+    }, 1000);
   }
 
   async function loadOlder() {
@@ -171,8 +194,13 @@ export default function App() {
       onCrosshair: (bar) => setHover(bar),
       onStudies: (rows) => {
         setStudies(rows);
-        // 复原过程中不写盘，避免首次 recalcAll 的空列表把存档冲掉
-        if (studiesRestored) saveStudySpecs(rows.map((r) => r.spec));
+        // 复原过程中不写盘，避免首次 recalcAll 的空列表把存档冲掉；
+        // 实时重算会每秒回调一次，spec 没变就不重复写 localStorage
+        if (!studiesRestored) return;
+        const json = JSON.stringify(rows.map((r) => r.spec));
+        if (json === lastSavedSpecs) return;
+        lastSavedSpecs = json;
+        saveStudySpecs(rows.map((r) => r.spec));
       },
       onDirty: () => {
         if (!ctrl) return;
@@ -222,6 +250,7 @@ export default function App() {
 
   onCleanup(() => {
     if (onKey) window.removeEventListener('keydown', onKey);
+    if (recalcTimer) window.clearTimeout(recalcTimer);
     unsubLive?.();
     if (tickerTimer) window.clearInterval(tickerTimer);
     ctrl?.destroy();

@@ -32,6 +32,8 @@ interface StudyRuntime {
   series: ISeriesApi<any>[];
   plots: PlotOut[];
   inputs: InputOut[];
+  /** 曲线结构签名（id/样式/颜色）；一致说明只是数据变了，可以直接 setData */
+  sig?: string;
   error?: string;
 }
 
@@ -310,6 +312,8 @@ export class ChartController {
     } catch (err) {
       st.error = err instanceof Error ? err.message : String(err);
       this.clearSeries(st);
+      // 曲线已经摘掉了，对应的空窗格也要回收，否则报错一次就多一条空白带
+      if (!st.overlay) this.syncPanes();
     }
     this.emitStudies();
   }
@@ -319,14 +323,35 @@ export class ChartController {
   }
 
   private renderStudy(st: StudyRuntime) {
+    const sig = st.plots.map((p) => `${p.id}:${p.style}:${p.color}:${p.lineWidth}`).join('|');
+    // 实时 K 线把数据推新了，但曲线的条数/样式/颜色都没变：只灌数据，
+    // 不重建序列。否则每秒 removeSeries + addSeries 一次，曲线会闪、
+    // 价格轴标签也会跟着跳。
+    if (sig === st.sig && st.series.length === st.plots.length) {
+      st.plots.forEach((plot, i) => {
+        st.series[i].setData(plot.data.map((d) => ({ time: time(d.time), value: d.value })));
+      });
+      return;
+    }
+    // 副图指标重算（改参数、改脚本）时优先复用原来的窗格：clearSeries 之后那个
+    // 窗格是空的，直接 addPane 会在末尾再挂一个，改一次参数就多出一条空白带。
+    const reuse = st.overlay ? undefined : st.paneIndex;
     this.clearSeries(st);
-    if (!st.plots.length) return;
+    if (!st.plots.length) {
+      if (!st.overlay) this.syncPanes();
+      return;
+    }
     let pane = 0;
     if (!st.overlay) {
-      pane = this.chart.panes().length;
-      this.chart.addPane();
-      const p = this.chart.panes()[pane];
-      if (p) p.setHeight(Math.max(90, Math.round((this.chart.panes()[0]?.getHeight() ?? 400) * 0.28)));
+      const panes = this.chart.panes();
+      if (reuse !== undefined && reuse > 0 && reuse < panes.length && panes[reuse].getSeries().length === 0) {
+        pane = reuse;
+      } else {
+        pane = panes.length;
+        this.chart.addPane();
+        const p = this.chart.panes()[pane];
+        if (p) p.setHeight(Math.max(90, Math.round((this.chart.panes()[0]?.getHeight() ?? 400) * 0.28)));
+      }
     }
     for (const plot of st.plots) {
       const opts: any = {
@@ -356,9 +381,12 @@ export class ChartController {
         series = this.chart.addSeries(LineSeries, opts, pane);
       }
       series.setData(plot.data.map((d) => ({ time: time(d.time), value: d.value })));
+      // 重建序列会丢掉 hidden 状态：隐藏中的指标改参数/重跑脚本后不该自己冒出来
+      if (!st.spec.visible) series.applyOptions({ visible: false });
       st.series.push(series);
     }
     if (!st.overlay) st.paneIndex = pane;
+    st.sig = sig;
   }
 
   private clearSeries(st: StudyRuntime) {
@@ -371,6 +399,7 @@ export class ChartController {
     }
     st.series = [];
     st.paneIndex = undefined;
+    st.sig = undefined;
   }
 
   /** 删掉没有序列的空 pane，并修正其他指标的 pane 记录。 */
