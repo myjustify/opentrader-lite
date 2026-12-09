@@ -16,6 +16,9 @@
 3. **opentrader 唯一不可复用的部分是数据**：所有行情只走 `api.opentrader.markets` 一个 Cloudflare Worker 网关，token 在构建时编译进产物（`src-tauri/build.rs` 从 `OPENTRADER_GATEWAY_TOKEN` 读取）。本机 `.env` 里只有 `OPENTRADER_SERVER`，**没有网关 token，所以源码构建出来图表是空的**。
 4. **建议路线**：先做 Web 版（Vite + SolidJS + lightweight-charts + 上述三件套），数据源按市场分别接，跑通"看盘 + 指标 + 绘图"闭环后再考虑桌面壳（Tauri）和回测。
 
+> **状态（2026-12-09）**：v0.1 已按「只接 Binance 现货加密 + 支持 PineScript 自定义脚本 + 数据自用」落地完成，UI 严格对齐 opentrader 布局。
+> 实现细节、token 表、代理四模式与踩坑记录见 **第 10 节**。
+
 ---
 
 ## 1. 目标与非目标
@@ -261,9 +264,111 @@ M1~M3 是并行度最高的部分，两个人可以同时开工。
 
 ---
 
-## 9. 待确认
+## 9. 待确认（已确认）
 
-1. **目标市场**：A 股优先 / 美股优先 / 加密优先？这直接决定 M1 接哪个源。
-2. **是否要"自定义 PineScript 脚本"能力**：要的话 `oakscriptjs` + Monaco 是必须项，工作量 +30%；不要的话 M2 只做固定指标白名单，能省一周。
-3. **是否需要移动端**：`DrawingManager` 有完整触屏/触控笔手势（含双指取消放置），但 UI 壳要重做。
-4. **数据合规边界**：自用还是要对外？对外必须先解决行情授权。
+1. ~~目标市场~~ → **只接 Binance 现货加密**，A 股/美股留接口不实现。
+2. ~~是否要自定义 PineScript 脚本~~ → **要**。`oakscriptjs` + Monaco 已接入。
+3. ~~是否需要移动端~~ → 暂不做，UI 按桌面 1440×900 基准。
+4. ~~数据合规边界~~ → **自用**，不对外分发行情数据；因此可以直接打 Binance 公共镜像。
+
+---
+
+## 10. 实现落地记录（v0.1 已完成）
+
+> 以下是方案定稿后实际写出来的东西，以及和原计划的偏差。
+
+### 10.1 完成度
+
+| 阶段 | 状态 | 说明 |
+|---|---|---|
+| M0 脚手架 | ✅ | Vite 7 + SolidJS + TS，无 Tailwind（手写 CSS，为了像素级对齐 opentrader） |
+| M1 数据层 | ✅ | Binance 现货 REST + WebSocket，1000 根首屏 + 向左翻页 + 实时推送 |
+| M2 指标 | ✅ | 内置指标按需 `loadIndicator(id)`；用户脚本走 Worker + 超时看门狗 |
+| M3 绘图 | ✅ | 86 工具全量、撤销/重做、按「交易对+周期」作用域持久化 |
+| M4 自选/主题 | ✅ | 自选列表 + 深浅主题 + 涨跌配色（红涨绿跌/绿涨红跌）+ 指标持久化 |
+| M5 脚本编辑器 | ✅ | Monaco 瘦身版 + PineScript v6 API 隐式注入 + 运行结果直接上图 |
+
+### 10.2 UI 严格对齐 opentrader
+
+布局骨架照抄 `opentrader/src/App.tsx`（1005~1372 行）：
+
+```
+.app (flex column)
+├─ HeaderToolbar            38px
+└─ .ot-panel-row (flex row)
+   ├─ drawing-toolbar-side  52px   按钮 52×38，图标 28×28
+   ├─ chart-pane (flex col)
+   │  ├─ chart-wrap         flex 1
+   │  ├─ oak-panel          46%（脚本抽屉，可开关）
+   │  └─ BottomBar          39px + margin-top 2px + radius 4px
+   └─ right-rail (flex row)
+      ├─ rail-panel         331px（可拖拽）
+      └─ right-rail-tabs    45px   按钮 44×44，radius 8px
+```
+
+关键 token 全部沿用 opentrader 命名，避免以后对照源码时来回换算：
+
+| token | 深色 | 浅色 |
+|---|---|---|
+| `--ot-chart-bg` | `#0f0f0f` | `#ffffff` |
+| `--color-widget-border`（4px 缝隙） | `#2e2e2e` | `#f2f2f2` |
+| `--color-bg-primary`（窗口底） | `#1f1f1f` | `#ffffff` |
+| `--color-toolbar-button-text` | `#dbdbdb` | `#0f0f0f` |
+| `--color-toolbar-button-background-hover` | `#2e2e2e` | `#f2f2f2` |
+| `--color-toolbar-button-background-active` | `#132042` | `#e3effd` |
+| `--color-toolbar-button-text-active` | `#2962ff` | `#2962ff` |
+| `--ot-tool-active`（绘图工具选中） | `#3d3d3d` | `#ebebeb` |
+
+**绘图工具选中态用中性灰 pill，不是蓝色** —— opentrader 里蓝色只表示"这个功能开着"（指标面板、脚本面板），绘图工具是"当前armed"用灰。
+
+图例按 `.ot-legend-stack` 做成一列流式堆叠（`top: 4px; left: 8px`），顺序为「标题(16px) → OHLC(13px) → 各指标(13px，min-height 24px)」，每块各自带 `color-mix(in srgb, var(--ot-chart-bg) 50%, transparent)` 底片 + radius 4。**不要用绝对定位硬算 `top`** —— 指标数量一变就重叠。
+
+### 10.3 代理配置（页面内可改）
+
+浏览器里 `fetch` / `WebSocket` 都不接受代理参数，所以页面能配的只有"请求发到哪"。四种模式：
+
+| 模式 | REST | WebSocket | 用途 |
+|---|---|---|---|
+| `direct` | 直连 `data-api.binance.vision` | 直连 `data-stream.binance.vision` | 默认，海外网络 |
+| `prefix` | `<proxy>/<完整URL>` | `<proxy>/<完整URL>` | 自建反代（如 Cloudflare Worker） |
+| `query` | `<proxy>?url=<编码后的URL>` | 不支持（退回 direct） | CORS 代理服务 |
+| `dev` | 同源 `/binance-rest/*` | 同源 `/binance-ws/*` | 走 Vite 进程的 `HTTPS_PROXY` |
+
+`dev` 模式是唯一能真正用上操作系统代理的路子：`vite.config.ts` 读 `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` 构造 `HttpsProxyAgent`，把 `/binance-rest` 与 `/binance-ws` 转发到上游。所以设置面板里那句提示是认真的 —— 要系统代理就在终端 `export HTTPS_PROXY=...` 再 `npm run dev`。
+
+设置面板带「测试连接」：临时切到待测配置打一次 `/api/v3/ping`，显示耗时，失败抛错，测完恢复原配置。
+
+### 10.4 PineScript 脚本
+
+`oakscriptjs` 的 `executeScript(body, bars, inputs, chart)` 只接受函数体，宿主用 `new Function(...所有导出名, body)` 注入。两个必须注意的点：
+
+1. **`"use strict"` 与裸赋值冲突。** PineScript 里 `x = expr` 是声明、`x := expr` 才是重新赋值；但严格模式下裸赋值直接 `ReferenceError`。`src/indicators/worker.ts` 的 `pineAssignments()` 逐行改写：`x =` → `let x =`，`x :=` → `x =`，并跳过 `for` / 解构 / 复合赋值 / 比较运算，同时记录已声明的名字避免重复 `let`。这样用户既能写 PineScript 风格，也能混用 `const`。
+2. **严格模式指令要和首行同行**（`'"use strict";' + body`），否则报错行号整体偏 1。
+
+Monaco 必须瘦身：`editor.main` 含 58 个 contrib，改用 `editor.api` + 手挑 9 个（find / bracketMatching / clipboard / comment / contextmenu / folding / hover / linesOperations / wordHighlighter）。而且这些副作用 import **必须放在只被动态 `import()` 触达的独立文件**（`monaco.core.ts`）里，否则 Rollup 会把它们算进主 chunk（实测主包 485KB → 2959KB）。
+
+同理 **不要在 `manualChunks` 里写 `monaco: ['monaco-editor']`** —— 把包名写进去会强制拉入 `editor.main` 整个入口，连带 ts/json/css/html 四个语言 worker，产物多 9MB。dynamic import 本身就会自动切 chunk。
+
+### 10.5 踩过的坑（按坑的深浅排序）
+
+| 坑 | 现象 | 结论 |
+|---|---|---|
+| `"use strict"` + PineScript 裸赋值 | `ReferenceError: fast is not defined` | 见 10.4，需要源码预处理 |
+| WebSocket 状态回跳 | 切交易对后底栏一直显示「离线」，但数据在动 | `unsub()` 里 `ws.close()` 的 `onclose` 是异步的，可能晚于新连接 `onopen` 到达，把刚设好的 `live=true` 刷回 false。`onclose` 里要 `if (closed) return` |
+| Vite 对 worker 模块缓存不失效 | 改了 `worker.ts`，页面刷新后跑的还是旧代码 | `?worker_file&type=module` 变体有独立 transform 缓存；`vite.config.ts` 加 `server.watch.usePolling = true` |
+| Monaco `pine` 语言定义 | `language definition does not contain attribute 'symbols'`，编辑器整块不渲染 | Monarch 的 `@symbols` 引用了未定义的属性，删掉那条规则 |
+| Solid `<Show>` 追踪不到普通变量 | 「正在加载编辑器…」永远不消失 | `<Show when={!monacoRef}>` 里的 `monacoRef` 是 `let`，不是 signal，Show 只求值一次 |
+| `e.target.closest` 不是函数 | 键盘事件目标是 `document` 时抛错 | 先 `e.target instanceof HTMLElement` 再调 |
+| 指标刷新即丢 | 重载后图上的指标全没了 | `onStudies` 里持久化 `spec`，但**首次 `recalcAll` 会先推一个空列表**，得用 `studiesRestored` 闸住写盘，否则存档被冲掉 |
+
+### 10.6 构建产物
+
+```
+index.js         488 KB / gzip 159 KB   主包（Solid + lightweight-charts + 三件套主入口）
+monaco.core.js  3049 KB / gzip 783 KB   编辑器，动态加载，不打开脚本面板就不下载
+worker.js       1319 KB                指标计算 Worker（oakscriptjs + 指标 loader）
++ 1700 余个指标各自的 chunk（按需加载，单个 3~97 KB）
+```
+
+`lightweight-charts-indicators` 主入口 18.7MB，**必须**走子路径 `lightweight-charts-indicators/loader` 的 `loadIndicator(id)`，否则构建直接爆。
+
