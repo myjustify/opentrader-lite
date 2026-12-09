@@ -593,6 +593,8 @@ export default function App() {
           }}
           onSettings={(key) => {
             const row = ctrl?.studyList().find((r) => r.key === key) ?? null;
+            // 关掉列表再开参数框，避免两层 scrim 叠在一起把背景压得死黑
+            setShowIndicators(false);
             setEditStudy(row);
           }}
         />

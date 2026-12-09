@@ -14,6 +14,13 @@ const ctx = self as unknown as {
 
 const PALETTE = ['#2962ff', '#f0a020', '#089981', '#f23645', '#9c27b0', '#00bcd4', '#e91e63', '#4caf50'];
 
+/** lci 的 metadata 只给 title，没有配色，按指标 id 定一个固定的调色板起点，避免不同指标撞成同色。 */
+function paletteOffset(seed: string): number {
+  let h = 5381;
+  for (let i = 0; i < seed.length; i++) h = ((h << 5) + h + seed.charCodeAt(i)) >>> 0;
+  return h % PALETTE.length;
+}
+
 /** 脚本 API 的全部导出（除宿主专用的 executeScript），作为隐式全局注入。 */
 const SCRIPT_NAMES = Object.keys(S as Record<string, unknown>).filter(
   (k) => k !== 'default' && k !== 'executeScript' && /^[A-Za-z_$][\w$]*$/.test(k),
@@ -123,7 +130,7 @@ function toInputs(result: any, run: any): InputOut[] {
   return out;
 }
 
-function toResponse(id: number, result: any, run: any): CalcResponse {
+function toResponse(id: number, result: any, run: any, offset = 0): CalcResponse {
   const meta = result?.metadata ?? {};
   const plotsRaw: Record<string, any[]> = result?.plots ?? {};
   // 颜色来源：内置指标的 metadata.plots（按声明顺序）或脚本的 plotConfig（按 id）
@@ -144,22 +151,14 @@ function toResponse(id: number, result: any, run: any): CalcResponse {
     for (const p of data) if (!cleaned.length || p.time > cleaned[cleaned.length - 1].time) cleaned.push(p);
 
     const m = byId.get(pid) ?? metaPlots[i] ?? {};
-    // 恒定值的序列（典型是 70/30 这类参考带）画成平线没有信息量，丢掉
-    let flat = cleaned.length > 1;
-    if (flat) {
-      const v0 = cleaned[0].value;
-      for (const p of cleaned) {
-        if (p.value !== v0) {
-          flat = false;
-          break;
-        }
-      }
-    }
-    if (flat) return;
+    // 恒定值的序列（RSI 的 70/30、MACD 的 0 轴这类参考线）要留着 ——
+    // 早期版本把它们当噪音丢掉，结果副图里一条参考线都看不到。
     plots.push({
       id: pid,
-      title: m.title ?? `输出 ${i + 1}`,
-      color: typeof m.color === 'string' && m.color.startsWith('#') ? m.color : PALETTE[i % PALETTE.length],
+      // 没声明 title 就留空，由 controller 用指标名（spec.title）兜底，
+      // 这样内置指标的价格轴标签显示中文名而不是「输出 1」
+      title: m.title ?? '',
+      color: typeof m.color === 'string' && m.color.startsWith('#') ? m.color : PALETTE[(offset + i) % PALETTE.length],
       lineWidth: Number(m.lineWidth ?? m.linewidth ?? 1) || 1,
       style: normalizeStyle(m.style),
       data: cleaned,
@@ -182,19 +181,29 @@ async function handle(req: CalcRequest): Promise<CalcResponse> {
     const ind = await loadIndicator(req.indicatorId!);
     if (!ind) throw new Error(`未知指标：${req.indicatorId}`);
     const result = ind.calculate(req.bars as any, req.inputs ?? {}, req.chart as any);
-    return toResponse(req.id, result, null);
+    return toResponse(req.id, result, null, paletteOffset(req.indicatorId!));
   }
   const fn = compile(req.source ?? '');
   const run = executeScript(() => fn(...SCRIPT_VALUES), req.bars as any, req.inputs ?? {}, req.chart as any);
   return toResponse(req.id, run.result, run);
 }
 
-ctx.onmessage = async (e) => {
+/**
+ * oakscriptjs 的执行上下文是模块级单例（官方文档明确要求宿主串行调用），
+ * 内置指标和用户脚本共用同一份上下文。并发 recalc 会让 plot 配置、inputs
+ * 互相串味（典型症状：某个指标的曲线挂上了另一个指标的标题/颜色）。
+ * 这里用一条 promise 链把消息排队。
+ */
+let queue: Promise<unknown> = Promise.resolve();
+
+ctx.onmessage = (e) => {
   const req = e.data;
-  try {
-    ctx.postMessage(await handle(req));
-  } catch (err) {
-    const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-    ctx.postMessage({ id: req.id, ok: false, error: msg });
-  }
+  queue = queue.then(async () => {
+    try {
+      ctx.postMessage(await handle(req));
+    } catch (err) {
+      const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      ctx.postMessage({ id: req.id, ok: false, error: msg });
+    }
+  });
 };

@@ -256,6 +256,13 @@ export class ChartController {
   }
 
   async addStudy(spec: StudySpec) {
+    // 同 key 覆盖（改完脚本重跑、改指标参数）时先把旧序列摘掉，
+    // 否则旧曲线会留在图上，还会多出一个空 pane。
+    const prev = this.studies.get(spec.key);
+    if (prev) {
+      this.clearSeries(prev);
+      this.syncPanes();
+    }
     this.studies.set(spec.key, { spec, overlay: true, series: [], plots: [], inputs: [] });
     await this.recalc(spec.key);
   }
@@ -328,7 +335,9 @@ export class ChartController {
         priceLineVisible: false,
         lastValueVisible: true,
         crosshairMarkerVisible: false,
-        title: plot.title,
+        // 价格轴只留彩色数值（TradingView / opentrader 的做法），
+        // 指标名放图例里；带上 title 会被价格轴宽度截断
+        title: '',
       };
       let series: ISeriesApi<any>;
       if (plot.style === 'histogram') {
