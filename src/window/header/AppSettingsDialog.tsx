@@ -52,8 +52,10 @@ const TABS: { id: AppSettingsTabId; label: string; icon: string }[] = [
   { id: "tabs", label: "Tabs", icon: "settings-tabs" },
   { id: "alerts", label: "Alerts", icon: "settings-alerts" },
   { id: "service", label: "Service", icon: "settings-service" },
-  // The desktop app's own connections (the browser has its own proxy settings).
-  ...(isTauri() ? [{ id: "network" as const, label: "Network", icon: "settings-network" }] : []),
+  // Upstream hides this off the desktop shell ("the browser has its own proxy
+  // settings"). In this build the browser has none: the page talks to Binance
+  // itself, so this tab is the only place its address and proxy are set.
+  { id: "network", label: "Network", icon: "settings-network" },
   // The local endpoint coding agents connect to (desktop app only).
   ...(isTauri() ? [{ id: "agents" as const, label: "Coding agents", icon: "settings-agents" }] : []),
   // Data and broker plugins on this computer (desktop app only: they connect to a local endpoint).

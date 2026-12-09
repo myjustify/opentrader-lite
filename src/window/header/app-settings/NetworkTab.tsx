@@ -130,44 +130,48 @@ export function NetworkTab() {
         </Section>
       </Show>
       <label class="app-settings-field">
-        <span class="app-settings-field-label">Server IP address or domain name*</span>
+        <span class="app-settings-field-label">{web ? "Reverse proxy base URL*" : "Server IP address or domain name*"}</span>
         <input class="app-settings-input" type="text" placeholder={web ? "https://proxy.example/b" : "127.0.0.1"} disabled={off()} value={proxy().host} onInput={(e) => change({ host: e.currentTarget.value })} />
       </label>
-      <label class="app-settings-field">
-        <span class="app-settings-field-label">Port*</span>
-        <input
-          class="app-settings-input"
-          type="text"
-          inputmode="numeric"
-          placeholder="3128"
-          disabled={off()}
-          value={proxy().port}
-          onInput={(e) => {
-            e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "");
-            change({ port: e.currentTarget.value });
-          }}
-        />
-      </label>
-      <label class="app-settings-field">
-        <span class="app-settings-field-label">Username</span>
-        <input class="app-settings-input" type="text" autocomplete="off" disabled={off()} value={proxy().username} onInput={(e) => change({ username: e.currentTarget.value })} />
-      </label>
-      <label class="app-settings-field">
-        <span class="app-settings-field-label">Password</span>
-        <span class="app-settings-password">
-          <input class="app-settings-input" type={shown() ? "text" : "password"} autocomplete="off" disabled={off()} value={proxy().password} onInput={(e) => change({ password: e.currentTarget.value })} />
-          <button type="button" class="app-settings-eye" aria-label={shown() ? "Hide password" : "Show password"} disabled={off()} onClick={(e) => { e.preventDefault(); setShown(!shown()); }}>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-              <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-              <circle cx="12" cy="12" r="3" />
-              <Show when={shown()}><path d="M4 20 20 4" /></Show>
-            </svg>
-          </button>
-        </span>
-        <Show when={notStored()}>
-          <span class="app-settings-field-error">The password can't be stored securely on this system. Enter it again after a restart.</span>
-        </Show>
-      </label>
+      {/* A reverse proxy is addressed by its base URL alone; a port, a user and
+          a password describe a CONNECT proxy, which a page cannot use. */}
+      <Show when={!web}>
+        <label class="app-settings-field">
+          <span class="app-settings-field-label">Port*</span>
+          <input
+            class="app-settings-input"
+            type="text"
+            inputmode="numeric"
+            placeholder="3128"
+            disabled={off()}
+            value={proxy().port}
+            onInput={(e) => {
+              e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "");
+              change({ port: e.currentTarget.value });
+            }}
+          />
+        </label>
+        <label class="app-settings-field">
+          <span class="app-settings-field-label">Username</span>
+          <input class="app-settings-input" type="text" autocomplete="off" disabled={off()} value={proxy().username} onInput={(e) => change({ username: e.currentTarget.value })} />
+        </label>
+        <label class="app-settings-field">
+          <span class="app-settings-field-label">Password</span>
+          <span class="app-settings-password">
+            <input class="app-settings-input" type={shown() ? "text" : "password"} autocomplete="off" disabled={off()} value={proxy().password} onInput={(e) => change({ password: e.currentTarget.value })} />
+            <button type="button" class="app-settings-eye" aria-label={shown() ? "Hide password" : "Show password"} disabled={off()} onClick={(e) => { e.preventDefault(); setShown(!shown()); }}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+                <circle cx="12" cy="12" r="3" />
+                <Show when={shown()}><path d="M4 20 20 4" /></Show>
+              </svg>
+            </button>
+          </span>
+          <Show when={notStored()}>
+            <span class="app-settings-field-error">The password can't be stored securely on this system. Enter it again after a restart.</span>
+          </Show>
+        </label>
+      </Show>
     </div>
   );
 }
