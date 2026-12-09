@@ -31,6 +31,8 @@ export interface InputOut {
   max?: number;
   step?: number;
   options?: (string | number)[];
+  /** 参数分组（来自指标 inputConfig 的 group），对话框按它分节 */
+  group?: string;
 }
 
 export interface CalcOk {

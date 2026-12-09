@@ -5,6 +5,7 @@
 import { loadIndicator } from 'lightweight-charts-indicators/loader';
 import * as S from 'oakscriptjs/script';
 import { executeScript } from 'oakscriptjs/script';
+import { indicatorMeta, type MetaEntry } from './meta.generated';
 import type { CalcRequest, CalcResponse, InputOut, PlotOut } from './protocol';
 
 const ctx = self as unknown as {
@@ -130,13 +131,33 @@ function toInputs(result: any, run: any): InputOut[] {
   return out;
 }
 
-function toResponse(id: number, result: any, run: any, offset = 0): CalcResponse {
-  const meta = result?.metadata ?? {};
+/**
+ * 内置指标的可调参数：calculate() 的返回值里没有 inputConfig（metadata 只有
+ * title/shorttitle/overlay），而 loader 又不透出模块本身。这份表是从指标源码里
+ * 预抽出来的，见 scripts/gen-indicator-meta.mjs。
+ */
+function inputsFromMeta(meta?: MetaEntry): InputOut[] {
+  return (meta?.inputs ?? []).map((i) => ({
+    id: i.id,
+    title: i.title || i.id,
+    type: i.type,
+    defval: i.defval,
+    min: i.min,
+    max: i.max,
+    step: i.step,
+    options: i.options,
+    group: i.group,
+  }));
+}
+
+function toResponse(id: number, result: any, run: any, offset = 0, meta?: MetaEntry): CalcResponse {
+  const metaInfo = result?.metadata ?? {};
   const plotsRaw: Record<string, any[]> = result?.plots ?? {};
-  // 颜色来源：内置指标的 metadata.plots（按声明顺序）或脚本的 plotConfig（按 id）
-  const metaPlots: RawPlotMeta[] = Array.isArray(meta.plots) ? meta.plots : [];
+  // 颜色来源：内置指标按 plotConfig 的 id 精确匹配，脚本按 plotConfig 的 id
+  const metaPlots: RawPlotMeta[] = Array.isArray(metaInfo.plots) ? metaInfo.plots : [];
   const byId = new Map<string, RawPlotMeta>();
   for (const p of run?.plotConfig ?? []) if (p?.id) byId.set(p.id, p as RawPlotMeta);
+  for (const p of meta?.plots ?? []) if (p.id && !byId.has(p.id)) byId.set(p.id, p as RawPlotMeta);
 
   const ids = Object.keys(plotsRaw);
   const plots: PlotOut[] = [];
@@ -151,6 +172,8 @@ function toResponse(id: number, result: any, run: any, offset = 0): CalcResponse
     for (const p of data) if (!cleaned.length || p.time > cleaned[cleaned.length - 1].time) cleaned.push(p);
 
     const m = byId.get(pid) ?? metaPlots[i] ?? {};
+    // plotConfig 里 color: 'transparent' 的输出只参与填充，画成线就是一条看不见的曲线
+    if (m.color === 'transparent') return;
     // 恒定值的序列（RSI 的 70/30、MACD 的 0 轴这类参考线）要留着 ——
     // 早期版本把它们当噪音丢掉，结果副图里一条参考线都看不到。
     plots.push({
@@ -168,10 +191,10 @@ function toResponse(id: number, result: any, run: any, offset = 0): CalcResponse
   return {
     id,
     ok: true,
-    overlay: Boolean(meta.overlay),
-    title: String(meta.title ?? run?.metadata?.title ?? 'Study'),
+    overlay: Boolean(metaInfo.overlay),
+    title: String(metaInfo.title ?? run?.metadata?.title ?? 'Study'),
     plots,
-    inputs: toInputs(result, run),
+    inputs: run ? toInputs(result, run) : inputsFromMeta(meta),
     warnings: Array.isArray(run?.warnings) ? run.warnings : [],
   };
 }
@@ -181,7 +204,7 @@ async function handle(req: CalcRequest): Promise<CalcResponse> {
     const ind = await loadIndicator(req.indicatorId!);
     if (!ind) throw new Error(`未知指标：${req.indicatorId}`);
     const result = ind.calculate(req.bars as any, req.inputs ?? {}, req.chart as any);
-    return toResponse(req.id, result, null, paletteOffset(req.indicatorId!));
+    return toResponse(req.id, result, null, paletteOffset(req.indicatorId!), indicatorMeta(req.indicatorId!));
   }
   const fn = compile(req.source ?? '');
   const run = executeScript(() => fn(...SCRIPT_VALUES), req.bars as any, req.inputs ?? {}, req.chart as any);

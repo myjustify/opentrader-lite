@@ -1124,6 +1124,24 @@ textarea {
 .field select:focus {
   border-color: var(--color-ot-blue);
 }
+/* 参数分组（RSI 的 RSI Settings / Smoothing 这种） */
+.field-group + .field-group {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-divider);
+}
+.field-group-title {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  margin-bottom: 8px;
+}
+.field input[type='color'] {
+  padding: 2px;
+  width: 100%;
+  cursor: pointer;
+}
 
 /* ---------- 脚本抽屉（对齐 .oak-panel：chart | drawer | BottomBar） ---------- */
 .drawer {
