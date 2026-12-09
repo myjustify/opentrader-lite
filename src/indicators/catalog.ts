@@ -2,6 +2,11 @@
  * 精选指标清单。id 全部来自 lightweight-charts-indicators 的注册表
  * （group === 'standard'，共 118 个），worker 里用 loadIndicator(id) 按需加载，
  * 所以主包不会因为这张表变大。
+ *
+ * 只收录「用 plots 出曲线」的指标。库里另有一类指标（linreg-channel、
+ * pivot-points-standard、zigzag、cvd、volume-delta）只返回 lines（任意两点的
+ * 线段）/ plotCandles（给 K 线重新着色），当前渲染层只会把 plots 挂成序列，
+ * 收进来就是加进去什么也看不见，所以不列。
  */
 export type StudyCategory = '均线' | '通道' | '趋势' | '震荡' | '成交量' | '波动';
 
@@ -32,8 +37,6 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'keltner', name: '肯特纳通道', category: '通道', overlay: true },
   { id: 'donchian', name: '唐奇安通道', category: '通道', overlay: true },
   { id: 'envelope', name: '包络线 Envelope', category: '通道', overlay: true },
-  { id: 'linreg-channel', name: '线性回归通道', category: '通道', overlay: true },
-  { id: 'pivot-points-standard', name: '标准枢轴点', category: '通道', overlay: true },
   { id: 'median', name: '中位线 Median', category: '通道', overlay: true },
 
   // 趋势
@@ -43,7 +46,6 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'williams-alligator', name: '威廉鳄鱼线', category: '趋势', overlay: true },
   { id: 'chandelier', name: '吊灯止损', category: '趋势', overlay: true },
   { id: 'chande-kroll-stop', name: '钱德克罗止损', category: '趋势', overlay: true },
-  { id: 'zigzag', name: 'ZigZag 折线', category: '趋势', overlay: true },
   { id: 'adx', name: '平均趋向指数 ADX', category: '趋势', overlay: false },
   { id: 'aroon', name: '阿隆指标 Aroon', category: '趋势', overlay: false },
   { id: 'vortex', name: '涡旋指标 Vortex', category: '趋势', overlay: false },
@@ -68,8 +70,6 @@ export const CATALOG: CatalogEntry[] = [
   // 成交量
   { id: 'obv', name: '能量潮 OBV', category: '成交量', overlay: false },
   { id: 'mfi', name: '资金流量 MFI', category: '成交量', overlay: false },
-  { id: 'cvd', name: '累计成交量差 CVD', category: '成交量', overlay: false },
-  { id: 'volume-delta', name: '成交量差 Delta', category: '成交量', overlay: false },
   { id: 'chaikin-mf', name: '蔡金资金流', category: '成交量', overlay: false },
   { id: 'accumulation-distribution', name: '累积/派发线', category: '成交量', overlay: false },
   { id: 'volume-osc', name: '成交量震荡', category: '成交量', overlay: false },

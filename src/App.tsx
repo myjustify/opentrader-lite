@@ -314,7 +314,9 @@ export default function App() {
       visible: true,
     });
     const row = ctrl.studyList().find((r) => r.key === key);
+    // 有些指标只返回线段/蜡烛重着色，挂上去什么也看不见 —— 宁可报错也不要静默加个空壳
     if (row?.error) toast(`${entry.name}：${row.error}`, 'err');
+    else if (!row?.plots.length) toast(`${entry.name}：没有可显示的输出`, 'err');
     else toast(`已添加 ${entry.name}`);
     setStudies(ctrl.studyList());
   }
