@@ -33,8 +33,9 @@ type Bar = { time: number; open: number; high: number; low: number; close: numbe
 
 /** Merge bars into `stepSec` buckets on the epoch grid (24/7 symbols have no
  *  session anchor to shift it). Used when Binance has no grid for the size the
- *  caller asked for. */
-function bucketBars(bars: Bar[], stepSec: number): Bar[] {
+ *  caller asked for. Exported for its test: it is the one piece of arithmetic
+ *  here that a wrong answer silently renders as a plausible chart. */
+export function bucketBars(bars: Bar[], stepSec: number): Bar[] {
   if (stepSec <= 1) return bars;
   const out: Bar[] = [];
   let cur: Bar | null = null;

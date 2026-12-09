@@ -31,6 +31,11 @@ const URL_TO_OPEN = process.argv[2] || "http://localhost:1430/";
 const PORT = Number(process.env.SMOKE_CDP_PORT || 9233);
 const SETTLE_MS = Number(process.env.SMOKE_SETTLE_MS || 20_000);
 const SEND_TIMEOUT_MS = 15_000;
+/** An HTTP proxy for Chrome itself (`SMOKE_PROXY=http://127.0.0.1:7897`). The dev
+ *  server forwards its own traffic, but a built site asks Binance directly, so on
+ *  a machine that needs a proxy to reach it, the browser needs one too. Localhost
+ *  stays direct: Chrome bypasses loopback unless told otherwise. */
+const PROXY = process.env.SMOKE_PROXY || "";
 
 const CHROME = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -58,6 +63,7 @@ const chrome = spawn(
     // only symptom is the debugging socket closing under us.
     "--no-sandbox",
     "--hide-scrollbars",
+    ...(PROXY ? [`--proxy-server=${PROXY}`] : []),
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${profile}`,
     "--window-size=1600,1000",

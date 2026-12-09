@@ -75,10 +75,21 @@ npm run smoke            # 无头 Chrome 打开页面，报告请求、帧、con
 
 它检查：K 线请求是否 200、WebSocket 是否收到帧、骨架（标签栏 / 工具栏 / 绘图条 / 图表 / 自选）是否都在、console 有没有报错。截图写到 `smoke.png`。失败时退出码非 0，可以拿来当提交前的闸门。
 
+验证**构建产物**（这条路走 direct 模式，没有 dev server 转发）：
+
+```bash
+npm run build:web
+npx vite preview --mode web --port 4173 --strictPort     # 另开一个终端
+SMOKE_PROXY=http://127.0.0.1:7897 node scripts/smoke.mjs http://localhost:4173/
+```
+
+`SMOKE_PROXY` 是给 Chrome 自己的代理——dev server 会自己转发，构建产物不会，所以本机需要代理才能连 Binance 时，浏览器也得走同一个。
+`data-api.binance.vision` 的 CORS 是 `access-control-allow-origin: *`，而且是简单 GET（无自定义头），不触发预检，所以直连可用。
+
 单元测试：
 
 ```bash
-npm test                 # vitest，2533 个用例
+npm test                 # vitest，2541 个用例
 ```
 
 `src/window/chart/__tests__/wheel-helper.test.ts` 里有一条 `Shift swaps the axes outside macOS`
