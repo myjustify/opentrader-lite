@@ -283,7 +283,7 @@ M1~M3 是并行度最高的部分，两个人可以同时开工。
 |---|---|---|
 | M0 脚手架 | ✅ | Vite 7 + SolidJS + TS，无 Tailwind（手写 CSS，为了像素级对齐 opentrader） |
 | M1 数据层 | ✅ | Binance 现货 REST + WebSocket，1000 根首屏 + 向左翻页 + 实时推送 |
-| M2 指标 | ✅ | 内置指标按需 `loadIndicator(id)`；用户脚本走 Worker + 超时看门狗 |
+| M2 指标 | ✅ | 内置指标按需 `loadIndicator(id)`；参数对话框可改长度/取源/枚举；用户脚本走 Worker + 超时看门狗 |
 | M3 绘图 | ✅ | 86 工具全量、撤销/重做、按「交易对+周期」作用域持久化 |
 | M4 自选/主题 | ✅ | 自选列表 + 深浅主题 + 涨跌配色（红涨绿跌/绿涨红跌）+ 指标持久化 |
 | M5 脚本编辑器 | ✅ | Monaco 瘦身版 + PineScript v6 API 隐式注入 + 运行结果直接上图 |
@@ -360,13 +360,34 @@ Monaco 必须瘦身：`editor.main` 含 58 个 contrib，改用 `editor.api` + �
 | Solid `<Show>` 追踪不到普通变量 | 「正在加载编辑器…」永远不消失 | `<Show when={!monacoRef}>` 里的 `monacoRef` 是 `let`，不是 signal，Show 只求值一次 |
 | `e.target.closest` 不是函数 | 键盘事件目标是 `document` 时抛错 | 先 `e.target instanceof HTMLElement` 再调 |
 | 指标刷新即丢 | 重载后图上的指标全没了 | `onStudies` 里持久化 `spec`，但**首次 `recalcAll` 会先推一个空列表**，得用 `studiesRestored` 闸住写盘，否则存档被冲掉 |
+| 内置指标的参数拿不到 | 参数对话框对 RSI / SMA 全显示「这个指标没有可调参数」 | `calculate()` 的 `metadata` 只有 `title/shorttitle/overlay`，`inputConfig` 在模块上，而 loader 只透出 `{id, calculate, createRun}`；主入口 19MB 不能为了读元数据拉进来。改为从 `lightweight-charts-indicators/sources` 的指标源码里预抽字面量，见 10.7 |
+| 副图指标改一次参数多一条空白带 | 改 RSI 长度后图表底部多出一截空窗格 | `renderStudy` 里 `clearSeries` 之后直接 `addPane()`，旧窗格空了但还占位。要先把旧 `paneIndex` 记下来复用，或在摘掉序列后 `syncPanes()` 回收 |
+| 实时推送时指标线不动 | K 线在走，SMA / RSI 停在加载那一刻 | 只有 `loadChart` 会 `recalcAll`。改成收到推送就节流 1s 重算；同时 `renderStudy` 加「结构签名」判断，签名一致只 `setData`，避免每秒 `removeSeries + addSeries` 造成闪烁 |
+| 隐藏中的指标重建后又冒出来 | 隐藏 RSI 后改它的参数，曲线自己回来了 | `clearSeries` + 重建会丢掉 `visible: false`。建完序列后按 `st.spec.visible` 补一次 `applyOptions` |
+| 加进去什么也看不见的指标 | CVD / 成交量差 Delta / 标准枢轴点 / ZigZag / 线性回归通道 加完是 0 条输出 | 这几个只返回 `lines`（任意两点的线段）或 `plotCandles`（给 K 线重着色），不是 `plots`。当前渲染层只把 `plots` 挂成序列，所以从目录里摘掉；`addStudy` 也补了「没有可显示的输出」的报错，避免以后静默加空壳 |
 
-### 10.6 构建产物
+### 10.6 内置指标的参数与配色元数据
+
+`loadIndicator(id)` 只返回 `{ id, calculate, createRun }`，`calculate()` 的 `metadata` 也只有 `title / shorttitle / overlay`。参数定义（`inputConfig`）和每条曲线的配色（`plotConfig`）都挂在模块对象上，拿不到 —— 直接后果是设置对话框对所有内置指标都是空的，配色只能靠哈希瞎猜。
+
+三条路都试过：主入口 19MB（为了读几 KB 元数据不值）、loader 的 chunk 文件名带 hash（升级即失效）、自己手写 58 个指标的参数表（维护不动）。
+
+最后走**构建前一次性抽取**：`lightweight-charts-indicators/sources` 的 `builtinSource(id)` 返回指标源码文本，里面 `export const inputConfig = [...]` / `plotConfig` / `defaultInputs` 全是纯字面量，按括号配对切出来 `new Function` 求值即可，不需要真的跑指标。
+
+```bash
+npm run gen:indicator-meta   # → src/indicators/meta.generated.ts（104 个指标 / 300 项参数 / 84 KB）
+```
+
+产物是**提交进仓库的静态文件**，构建流程不变；依赖升级后重跑一次。worker 里用它填 `inputs` 与 `plots` 的 `title/color/lineWidth`，顺带干掉了原来按指标 id 哈希取色的补丁 —— 现在颜色就是库作者定的那套（RSI 紫 `#7E57C2`、SMA 蓝 `#2962FF`、BB 上轨红 `#F23645`）。
+
+`plotConfig` 里 `color: 'transparent'` 的输出只参与填充，不建序列，否则会多出一条看不见的曲线占着图例。
+
+### 10.7 构建产物
 
 ```
-index.js         488 KB / gzip 159 KB   主包（Solid + lightweight-charts + 三件套主入口）
+index.js         490 KB / gzip 160 KB   主包（Solid + lightweight-charts + 三件套主入口）
 monaco.core.js  3049 KB / gzip 783 KB   编辑器，动态加载，不打开脚本面板就不下载
-worker.js       1319 KB                指标计算 Worker（oakscriptjs + 指标 loader）
+worker.js       1360 KB                指标计算 Worker（oakscriptjs + 指标 loader + 参数元数据）
 + 1700 余个指标各自的 chunk（按需加载，单个 3~97 KB）
 ```
 
