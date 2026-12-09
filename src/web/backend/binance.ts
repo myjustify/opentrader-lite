@@ -53,35 +53,42 @@ type RawSymbol = {
   filters: { filterType: string; tickSize?: string; stepSize?: string }[];
 };
 
+/** Tradeable spot pairs from exchangeInfo, keyed by symbol. Exported for its
+ *  test: a wrong filter here silently empties the symbol picker, the ticker
+ *  info and the chart's price precision all at once. */
+export function parseSymbolMeta(raw: RawSymbol[]): Map<string, SymbolMeta> {
+  const out = new Map<string, SymbolMeta>();
+  for (const s of raw) {
+    if (s.status !== "TRADING") continue;
+    if (s.isSpotTradingAllowed === false) continue;
+    // Binance lists ordinary spot pairs with an EMPTY permissions array. Only a
+    // non-empty list that omits SPOT means a margin/leverage-only token. Testing
+    // `permissions && !includes("SPOT")` would drop every spot pair on the site.
+    if (s.permissions?.length && !s.permissions.includes("SPOT")) continue;
+    const pf = s.filters.find((f) => f.filterType === "PRICE_FILTER");
+    const lf = s.filters.find((f) => f.filterType === "LOT_SIZE");
+    const tick = Number(pf?.tickSize ?? "0.00000001") || 1e-8;
+    const step = Number(lf?.stepSize ?? "1") || 1;
+    out.set(s.symbol, {
+      symbol: s.symbol,
+      base: s.baseAsset,
+      quote: s.quoteAsset,
+      tickSize: tick,
+      pricePrecision: decimalsOf(tick),
+      stepSize: step,
+      qtyPrecision: decimalsOf(step),
+    });
+  }
+  return out;
+}
+
 let metaPromise: Promise<Map<string, SymbolMeta>> | null = null;
 
 /** Every tradable spot pair, keyed by symbol. One request (~1 MB), then memory. */
 export function symbolMeta(): Promise<Map<string, SymbolMeta>> {
   if (metaPromise) return metaPromise;
   metaPromise = getJSON<{ symbols: RawSymbol[] }>("/api/v3/exchangeInfo")
-    .then((data) => {
-      const out = new Map<string, SymbolMeta>();
-      for (const s of data.symbols) {
-        if (s.status !== "TRADING") continue;
-        if (s.isSpotTradingAllowed === false) continue;
-        // A symbol that can only be margin-traded is not a spot chart.
-        if (s.permissions && !s.permissions.includes("SPOT")) continue;
-        const pf = s.filters.find((f) => f.filterType === "PRICE_FILTER");
-        const lf = s.filters.find((f) => f.filterType === "LOT_SIZE");
-        const tick = Number(pf?.tickSize ?? "0.00000001") || 1e-8;
-        const step = Number(lf?.stepSize ?? "1") || 1;
-        out.set(s.symbol, {
-          symbol: s.symbol,
-          base: s.baseAsset,
-          quote: s.quoteAsset,
-          tickSize: tick,
-          pricePrecision: decimalsOf(tick),
-          stepSize: step,
-          qtyPrecision: decimalsOf(step),
-        });
-      }
-      return out;
-    })
+    .then((data) => parseSymbolMeta(data.symbols))
     .catch((e) => {
       // Let the next call try again rather than caching a network failure forever.
       metaPromise = null;

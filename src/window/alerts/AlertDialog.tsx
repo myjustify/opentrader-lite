@@ -1282,14 +1282,16 @@ export function AlertDialog(props: Props) {
                   {arrow("m7 4.5 4 4.5-4 4.5", true)}
                 </button>
               </div>
+              {/* Web version: alerts are checked by this browser tab (no server
+                  side alert engine for visitors). Inside .ad-body so dialog-size
+                  measures it: as a direct child of .ad its height was left out,
+                  the dialog was sized too short and the note covered the rows. */}
+              <Show when={WEB_BUILD}>
+                <div class="ad-web-note" role="note">
+                  Alerts run in this browser tab: they trigger only while the tab is open, and webhooks are sent by the browser. The desktop app keeps checking them in the background.
+                </div>
+              </Show>
             </div>
-            {/* Web version: alerts are checked by this browser tab (no server
-                side alert engine for visitors). */}
-            <Show when={WEB_BUILD}>
-              <div class="ad-web-note" role="note">
-                Alerts run in this browser tab: they trigger only while the tab is open, and webhooks are sent by the browser. The desktop app keeps checking them in the background.
-              </div>
-            </Show>
 
             <footer class="ad-footer">
               <Show when={existing}>
