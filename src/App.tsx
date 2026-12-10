@@ -45,7 +45,7 @@ import { NewBuildBanner } from "./window/shell/NewBuildBanner";
 import { loadTabTitleParts, saveTabTitleParts, type TabTitlePartState } from "./window/shell/tab-title";
 import { reopenLabel } from "./window/shell/closed-stack";
 import { initShellBus } from "./window/shell/shell-bus";
-import { currentWindowLabel, initWindowStorageCleanup, isTauri, openScreenerWindow, toggleFullscreen } from "./window/shell/window-bridge";
+import { currentWindowLabel, initWindowStorageCleanup, isTauri, toggleFullscreen } from "./window/shell/window-bridge";
 import { RightRail } from "./window/right-rail/RightRail";
 import { BottomBar } from "./window/bottom-bar/BottomBar";
 import { OakScriptPanel } from "./window/oakscript/OakScriptPanel";
@@ -61,7 +61,7 @@ import { AssistantPanel } from "./window/assistant/AssistantPanel";
 import { assistantPanel } from "./data/assistant/panel";
 import { screenerPanel, type ScreenerPlacement } from "./data/screener-store";
 import { SCREENER_PLACE_EVENT } from "./window/screener/ScreenerPanel";
-import { SCREENER_PICK_EVENT } from "./window/screener/ScreenerWindow";
+import { SCREENER_PICK_EVENT } from "./window/screener/events";
 import { listen } from "@tauri-apps/api/event";
 import { CHART_TYPE_IDS, chartTypeAllowed, rememberSingleValueType, type ChartTypeId } from "./window/chart/chart-types";
 import { forgetTickerInfo, isAdjusted, setAdjusted, isEconomicSymbol, tickCount, isChartableResolution, isFullSymbol, isIntradayInterval, isIntradayResolution, symbolServesResolution, tickerOf, toFullSymbol, type SessionId } from "./data/datafeed";
@@ -694,14 +694,6 @@ function App() {
     }),
   );
 
-  // The screener in its own window: opening it (the rail button) opens or raises the window; its row picks change
-  // this window's chart (the main window only).
-  createEffect(() => {
-    if (screenerPanel.open() && screenerPanel.placement() === "window") {
-      openScreenerWindow();
-      screenerPanel.setOpen(false);
-    }
-  });
   if (windowLabel === "main" && isTauri()) {
     const off = listen<{ ticker: string }>(SCREENER_PICK_EVENT, (e) => onSymbolPicked(e.payload.ticker));
     const offPlace = listen<{ placement: ScreenerPlacement }>(SCREENER_PLACE_EVENT, (e) => {

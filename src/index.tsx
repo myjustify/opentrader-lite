@@ -38,20 +38,6 @@ void hydrateKv().finally(async () => {
   const { startTranslation } = await import("./i18n/language");
   await startTranslation().finally(() => document.getElementById("splash")?.classList.add("is-translated"));
   const { render } = await import("solid-js/web");
-  // The screener's own window (placement "Separate window") holds the screener only.
-  if (new URLSearchParams(location.search).get("view") === "screener") {
-    const { ScreenerWindow } = await import("./window/screener/ScreenerWindow");
-    render(() => <ScreenerWindow />, document.getElementById("root") as HTMLElement);
-    hideSplash();
-    return;
-  }
-  // The OakScript editor's own window (#325, "Open editor ▸ New window") holds the editor only.
-  if (new URLSearchParams(location.search).get("view") === "oakscript") {
-    const { OakScriptWindow } = await import("./window/oakscript/OakScriptWindow");
-    render(() => <OakScriptWindow />, document.getElementById("root") as HTMLElement);
-    hideSplash();
-    return;
-  }
   // An embedded widget (#339) holds that widget only (index.html shows no splash in an embed).
   const embed = embedConfig();
   if (embed && embed.widget !== "chart") {

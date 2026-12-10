@@ -109,33 +109,6 @@ async function chartWindowLabels(): Promise<string[]> {
   return (await getAllWebviewWindows()).map((w) => w.label).filter((l) => !isAuxWindow(l));
 }
 
-/** Open the screener's window, or bring it to the front. Returns true inside Tauri. */
-let screenerOpening = false;
-export function openScreenerWindow(): boolean {
-  if (!isTauri()) return false;
-  if (screenerOpening) return true;
-  screenerOpening = true;
-  void WebviewWindow.getByLabel(SCREENER_WINDOW).then((existing) => {
-    screenerOpening = false;
-    if (existing) {
-      void existing.setFocus();
-      return;
-    }
-    new WebviewWindow(SCREENER_WINDOW, {
-      url: "index.html?view=screener",
-      width: 1100,
-      height: 760,
-      center: true,
-      title: "Screener",
-      focus: true,
-      decorations: false,
-      shadow: true,
-      dragDropEnabled: false,
-    });
-  });
-  return true;
-}
-
 let newWindowSeq = 0;
 
 /**
