@@ -349,13 +349,26 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
     }
     if (!(hi > -Infinity && lo < Infinity)) return;
     const styleKey = `${t.highLowLabels}|${t.highLowLines}|${t.highLowColor}|${t.highLowWidth}|${t.up}|${t.down}`;
-    const key = `${hi}|${lo}|${styleKey}`;
+    // The price scale draws no collision handling: when a high/low label sits
+    // on the last-price label it covers it (and the price under it). Hide the
+    // high/low label while the two are within a label height; it returns as
+    // soon as the price moves away. Re-evaluated on every live update (the
+    // caller runs this per quote / per visible-range change).
+    const last = cx.latestBar();
+    const yLast = last ? cx.series!.priceToCoordinate(last.close) : null;
+    const labelOverlaps = (price: number) => {
+      const y = cx.series!.priceToCoordinate(price);
+      return y != null && yLast != null && Math.abs(y - yLast) < 18;
+    };
+    const showHi = t.highLowLabels && !labelOverlaps(hi);
+    const showLo = t.highLowLabels && !labelOverlaps(lo);
+    const key = `${hi}|${lo}|${showHi}|${showLo}|${styleKey}`;
     if (key === highLowKey && highLine && lowLine) return;
     const sameStyle = highLine && lowLine && highLowKey.endsWith(`|${styleKey}`);
     highLowKey = key;
     if (sameStyle) {
-      highLine!.applyOptions({ price: hi });
-      lowLine!.applyOptions({ price: lo });
+      highLine!.applyOptions({ price: hi, axisLabelVisible: showHi });
+      lowLine!.applyOptions({ price: lo, axisLabelVisible: showLo });
       return;
     }
     // High/low views (dark): dotted line, colour = the
@@ -363,7 +376,7 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
     // with a contrasting text colour.
     const lineStyle = LineStyle.Dotted;
     const labelBg = t.highLowColor || "#142e61";
-    const mk = (price: number, title: string) =>
+    const mk = (price: number, title: string, show: boolean) =>
       cx.series!.createPriceLine({
         price,
         color: t.highLowColor || "#808080",
@@ -371,15 +384,15 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
         lineStyle,
         lineWidth: Math.max(1, Math.min(4, t.highLowWidth)) as 1 | 2 | 3 | 4,
         lineVisible: t.highLowLines,
-        axisLabelVisible: t.highLowLabels,
+        axisLabelVisible: show,
         axisLabelColor: labelBg,
         axisLabelTextColor: textColorOn(labelBg),
       });
     if (highLine) cx.series.removePriceLine(highLine);
     if (lowLine) cx.series.removePriceLine(lowLine);
     // The lines' own sense: a language may keep the English words on the chart.
-    highLine = mk(hi, translateAs("High", "chart"));
-    lowLine = mk(lo, translateAs("Low", "chart"));
+    highLine = mk(hi, translateAs("High", "chart"), showHi);
+    lowLine = mk(lo, translateAs("Low", "chart"), showLo);
   }
 
   /** Scales → "Countdown to bar close": refresh the axis label's remaining
