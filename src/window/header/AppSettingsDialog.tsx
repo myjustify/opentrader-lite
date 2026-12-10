@@ -19,7 +19,6 @@ import type { TabTitlePartState } from "../shell/tab-title";
 import type { ThemeSetting } from "../shell/app-theme";
 import { isTauri } from "../shell/window-bridge";
 import { AboutTab } from "./app-settings/AboutTab";
-import { AgentsTab } from "./app-settings/AgentsTab";
 import { AlertsTab } from "./app-settings/AlertsTab";
 import { GeneralTab } from "./app-settings/GeneralTab";
 import { LocalDataTab } from "./app-settings/LocalDataTab";
@@ -33,7 +32,7 @@ export { crosshairSyncSetting } from "./app-settings/store";
 export { ThemePicker } from "./app-settings/GeneralTab";
 
 export type AppSettingsTabId =
-  | "general" | "tabs" | "alerts" | "service" | "network" | "agents" | "plugins" | "local-data" | "about";
+  | "general" | "tabs" | "alerts" | "service" | "network" | "plugins" | "local-data" | "about";
 
 type Props = {
   onClose: () => void;
@@ -56,8 +55,6 @@ const TABS: { id: AppSettingsTabId; label: string; icon: string }[] = [
   // settings"). In this build the browser has none: the page talks to Binance
   // itself, so this tab is the only place its address and proxy are set.
   { id: "network", label: "Network", icon: "settings-network" },
-  // The local endpoint coding agents connect to (desktop app only).
-  ...(isTauri() ? [{ id: "agents" as const, label: "Coding agents", icon: "settings-agents" }] : []),
   // Data and broker plugins on this computer (desktop app only: they connect to a local endpoint).
   ...(isTauri() ? [{ id: "plugins" as const, label: "Plugins", icon: "settings-plugins" }] : []),
   // Folders of CSV files kept in sync with the imported series (desktop app only: they need the disk).
@@ -74,7 +71,6 @@ export function AppSettingsDialog(props: Props) {
       case "alerts": return <AlertsTab />;
       case "service": return <ServiceTab />;
       case "network": return <NetworkTab />;
-      case "agents": return <AgentsTab />;
       case "plugins": return <PluginsTab />;
       case "local-data": return <LocalDataTab />;
       case "about": return <AboutTab />;

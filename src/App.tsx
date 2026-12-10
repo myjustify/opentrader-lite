@@ -56,8 +56,6 @@ import { showLabLogs } from "./window/script-lab/lab-footer";
 import { intervalSeconds } from "./window/strategy-tester/equity-data";
 import { PROPERTIES_INPUT, isStrategyId } from "./window/chart/indicators/strategy-entries";
 import { ScreenerPanel } from "./window/screener/ScreenerPanel";
-import { AssistantPanel } from "./window/assistant/AssistantPanel";
-import { assistantPanel } from "./data/assistant/panel";
 import { screenerPanel, type ScreenerPlacement } from "./data/screener-store";
 import { SCREENER_PLACE_EVENT } from "./window/screener/ScreenerPanel";
 import { SCREENER_PICK_EVENT } from "./window/screener/events";
@@ -727,35 +725,6 @@ function App() {
 
   onMount(() => onCleanup(initShellBus({ stripIndexAt: appTabs.stripIndexAt, insertTab: appTabs.insertTab })));
 
-  // Settings > Coding agents: the agent tool calls the endpoint hands this window (src/agent/), and the AI assistant
-  // panel's.
-  onMount(() => {
-    if (!isTauri()) return;
-    let stop: (() => void) | null = null;
-    let gone = false;
-    void Promise.all([import("./agent/bridge"), import("./data/assistant/session")]).then(([{ createAgentServer, installAgentBridge }, { setAssistantHost }]) => {
-      if (gone) return;
-      const server = createAgentServer({
-        tabs: appTabs,
-        edits: chartEdits,
-        drawings: drawingStore,
-        setSymbol: (full) => {
-          recordRecentSymbol("search", full);
-          setSymbol(full);
-        },
-        setInterval,
-        layouts,
-      });
-      // The AI assistant panel runs the same tools in this window.
-      setAssistantHost(server);
-      stop = installAgentBridge(server);
-    });
-    onCleanup(() => {
-      gone = true;
-      stop?.();
-    });
-  });
-
   // Community: the active chart attached to a post, a shared chart opened on it (#206).
   onMount(() => {
     setChartBridge(
@@ -1353,10 +1322,9 @@ function App() {
           cloneDrawing={cloneDrawing}
           pressedTab={(id) =>
             (id === "screener-dialog-button" && screenerPanel.open()) ||
-            (id === "trade-journal-button" && tradeJournal.open()) ||
-            (id === "assistant-button" && assistantPanel.open())
+            (id === "trade-journal-button" && tradeJournal.open())
           }
-          collapsedTab={(id) => (id === "screener-dialog-button" && screenerPanel.collapsed()) || (id === "assistant-button" && assistantPanel.collapsed())}
+          collapsedTab={(id) => id === "screener-dialog-button" && screenerPanel.collapsed()}
           onOpenAlertSettings={() => setAppSettingsTab("alerts")}
         />
         </Show>
@@ -1364,10 +1332,6 @@ function App() {
       </div>
       <Show when={screenerPanel.open() && screenerPanel.placement() === "right"}>
         <ScreenerPanel windowLabel={windowLabel} onSymbolPicked={onSymbolPicked} />
-      </Show>
-      {/* AI assistant (desktop: its requests go through Rust). */}
-      <Show when={assistantPanel.open() && isTauri()}>
-        <AssistantPanel ticker={tickerOf(symbol())} />
       </Show>
       </div>
       <Show when={openMenu() && currentMenuDef() && anchorRect()}>

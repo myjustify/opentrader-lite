@@ -1,8 +1,7 @@
 /*
  * Usage statistics (PostHog, US cloud): which features are used, by how many
  * installs (desktop) or visits (web), and from where, the app's errors
- * (src/data/error-reports.ts) and the AI assistant's conversations
- * (src/data/assistant/telemetry.ts). No cookies, no account; one
+ * (src/data/error-reports.ts). No cookies, no account; one
  * random id per desktop install, one per browser tab session on the web. Users
  * can switch it off (Settings > Service > Privacy).
  *
