@@ -154,7 +154,7 @@ function flushPending(): Promise<void> {
 }
 
 /** Write every pending change to the store now; resolves once the store has
- *  them (before an update install, see data/app-update.ts). */
+ *  them. */
 export function flushKv(): Promise<void> {
   return flushPending();
 }

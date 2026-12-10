@@ -3,7 +3,7 @@
  * Installed by App in the desktop app only; the AI assistant panel runs the same tools (src/data/assistant/).
  */
 import { commands, events } from "../bindings";
-import { buildInfo } from "../data/app-update";
+import { buildInfo } from "../data/build-info";
 import { currentWindowLabel } from "../window/shell/window-bridge";
 import { indicatorCatalogueResource } from "./catalogue";
 import { AGENT_INSTRUCTIONS, AGENT_PROMPTS, drawingToolsResource, libraryGuideResources } from "./guide";

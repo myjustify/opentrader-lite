@@ -10,7 +10,6 @@ import { chartBars } from "./chart-state-registry";
 import { isEconomicSymbol } from "./datafeed";
 import { recentErrors, type LoggedError } from "./error-reports";
 import { replayStarted, replayTiming, replayUpdateInterval } from "./replay";
-import { appUpdateStatus } from "./app-update";
 import { zoom } from "./app-zoom";
 import { currentLanguage } from "../i18n/language";
 import { serverClockOffset } from "./server-clock";
@@ -54,8 +53,8 @@ export type Diagnostics = {
   charts: ChartInfo[];
   replay: { on: boolean; timing?: string; update?: string };
   plugins: { name: string; version: string; provides: string[]; enabled: boolean; connected: boolean }[];
-  /** Desktop: the proxy's type only (no server or credentials) and the update state with its error. */
-  network?: { proxy: string; update: string };
+  /** Desktop: the proxy's type only (no server or credentials). */
+  network?: { proxy: string };
   /** The server clock (#422): how far this computer's clock is behind it, and where its time came from. */
   clock?: { offsetMs: number; source: string | null };
   errors: LoggedError[];
@@ -121,7 +120,6 @@ export async function collectDiagnostics(): Promise<Diagnostics> {
     : [null, null, null];
   const proxy = desktop ? await commands.getProxySettings().catch(() => null) : null;
   const reading = await commands.serverClock().catch(() => null);
-  const update = appUpdateStatus();
   const plugins = status?.plugins ?? [];
   await loadIndicatorLibrary().catch(() => undefined);
   const tab = host?.tabs.activeTab();
@@ -155,7 +153,6 @@ export async function collectDiagnostics(): Promise<Diagnostics> {
       ? {
           network: {
             proxy: proxy?.enabled && proxy.host?.trim() ? (proxy.protocol ?? "http") : "none",
-            update: update.state + (update.state === "error" && update.error ? ` (${update.error.reason}: ${update.error.detail})` : ""),
           },
         }
       : {}),
@@ -210,7 +207,7 @@ export function formatDiagnostics(d: Diagnostics): string {
     );
   }
   if (d.clock) lines.push(`- Clock: ${clockLine(d.clock)}`);
-  if (d.network) lines.push(`- Proxy: ${d.network.proxy}; app update: ${d.network.update.replace(/\n/g, " ")}`);
+  if (d.network) lines.push(`- Proxy: ${d.network.proxy}`);
   if (d.errors.length) {
     lines.push(`- Recent errors (oldest first):`);
     for (const e of d.errors) lines.push(`  - ${stamp(e.at)} ${e.kind}${e.count > 1 ? ` ×${e.count}` : ""}: ${e.text.replace(/\n/g, " ")}`);

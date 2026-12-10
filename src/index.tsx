@@ -28,9 +28,6 @@ void hydrateKv().finally(async () => {
   // Restart: main may take over a saved window's tabs (window session).
   const { adoptSavedWindowTabs } = await import("./window/shell/window-bridge");
   await adoptSavedWindowTabs();
-  // Update state for the title bar, main menu and Settings > About.
-  const { initAppUpdate } = await import("./data/app-update");
-  initAppUpdate();
   // The run's app zoom (a window opened after a change takes it).
   const { initAppZoom } = await import("./data/app-zoom");
   initAppZoom();
