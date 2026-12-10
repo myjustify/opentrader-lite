@@ -112,7 +112,7 @@ export function CloudTab() {
                 disabled={cloudBusy() || !clientId().trim()}
                 onClick={() => void connectAccount(clientId()).then(() => void refreshList())}
               >
-                {cloudBusy() ? "Connecting…" : "Connect to Google Drive"}
+                {cloudBusy() ? translate("Connecting…") : translate("Connect to Google Drive")}
               </button>
             }
           >
@@ -124,7 +124,7 @@ export function CloudTab() {
                 setList(null);
               }}
             >
-              Disconnect
+              {translate("Disconnect")}
             </button>
           </Show>
         </div>
@@ -150,7 +150,7 @@ export function CloudTab() {
             disabled={cloudBusy() || !cloudSettings().clientId.trim()}
             onClick={() => void backupNow().then((ok) => ok && void refreshList())}
           >
-            {cloudBusy() ? "Working…" : "Back up now"}
+            {cloudBusy() ? translate("Working…") : translate("Back up now")}
           </button>
           <button
             type="button"
@@ -158,7 +158,7 @@ export function CloudTab() {
             disabled={cloudBusy() || !cloudConnected()}
             onClick={() => void snapshotNow().then((ok) => ok && void refreshList())}
           >
-            Save snapshot
+            {translate("Save snapshot")}
           </button>
           <span class="app-settings-field-label">
             {translateWith(

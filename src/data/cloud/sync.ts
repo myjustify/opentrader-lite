@@ -16,6 +16,7 @@
  *      including the byte count, so a silent failure is impossible.
  */
 import { createSignal } from "solid-js";
+import { translate, translateWith } from "../../i18n/translator";
 import * as kv from "../kv";
 import { applyBackup, backupBytes, backupEntryCount, collectBackup, isExcluded, parseBackup, type BackupFile } from "./snapshot";
 import {
@@ -150,7 +151,11 @@ export async function connectAccount(clientId: string): Promise<void> {
     await connect(clientId);
     const files = await listBackups(clientId).catch(() => []);
     saveState({ fileId: files[0]?.id ?? null });
-    setNote(files.length ? `Connected — ${files.length} backup file(s) in Drive.` : "Connected — no backup in Drive yet.");
+    setNote(
+      files.length
+        ? translateWith("Connected — {0} backup file(s) in Drive.", files.length)
+        : translate("Connected — no backup in Drive yet."),
+    );
   } catch (e) {
     setError(messageOf(e));
   } finally {
@@ -161,19 +166,19 @@ export async function connectAccount(clientId: string): Promise<void> {
 export function disconnectAccount(): void {
   disconnect();
   setError(null);
-  setNote("Disconnected.");
+  setNote(translate("Disconnected."));
 }
 
 /** Upload now. Returns true when the file was written. */
 export async function backupNow(reason: "manual" | "auto" = "manual"): Promise<boolean> {
   const clientId = settings().clientId.trim();
   if (!clientId) {
-    setError("Enter an OAuth client id first.");
+    setError(translate("Enter an OAuth client id first."));
     return false;
   }
   const snap = localSnapshot();
   if (!snap) {
-    setError("This browser will not let the app read its own storage.");
+    setError(translate("This browser will not let the app read its own storage."));
     return false;
   }
   setBusy(true);
@@ -187,9 +192,11 @@ export async function backupNow(reason: "manual" | "auto" = "manual"): Promise<b
     }
     const remote: RemoteBackup = await uploadBackup(clientId, body, fileId);
     saveState({ fileId: remote.id, lastBackupAt: Date.now(), lastBytes: body.length });
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     setNote(
-      `${reason === "auto" ? "Saved automatically" : "Saved"} ${backupEntryCount(snap)} settings · ${kb(body.length)} · ` +
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      reason === "auto"
+        ? translateWith("Saved automatically {0} settings · {1} · {2}", backupEntryCount(snap), kb(body.length), time)
+        : translateWith("Saved {0} settings · {1} · {2}", backupEntryCount(snap), kb(body.length), time),
     );
     return true;
   } catch (e) {
@@ -219,12 +226,12 @@ export async function remoteBackups(): Promise<RemoteBackup[] | null> {
 export async function snapshotNow(): Promise<boolean> {
   const clientId = settings().clientId.trim();
   if (!clientId) {
-    setError("Enter an OAuth client id first.");
+    setError(translate("Enter an OAuth client id first."));
     return false;
   }
   const snap = localSnapshot();
   if (!snap) {
-    setError("This browser will not let the app read its own storage.");
+    setError(translate("This browser will not let the app read its own storage."));
     return false;
   }
   setBusy(true);
@@ -234,7 +241,7 @@ export async function snapshotNow(): Promise<boolean> {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const remote: RemoteBackup = await uploadBackup(clientId, body, null, `opentrader-backup-${stamp}.json`);
     saveState({ lastBackupAt: Date.now(), lastBytes: body.length });
-    setNote(`Snapshot saved · ${backupEntryCount(snap)} settings · ${kb(body.length)}`);
+    setNote(translateWith("Snapshot saved · {0} settings · {1}", backupEntryCount(snap), kb(body.length)));
     return remote.id === state().fileId;
   } catch (e) {
     setError(messageOf(e));
@@ -253,7 +260,7 @@ export async function deleteRemote(fileId: string): Promise<boolean> {
   try {
     await deleteBackup(clientId, fileId);
     if (state().fileId === fileId) saveState({ fileId: null });
-    setNote("Backup deleted from Drive.");
+    setNote(translate("Backup deleted from Drive."));
     return true;
   } catch (e) {
     setError(messageOf(e));
@@ -271,7 +278,7 @@ export async function deleteRemote(fileId: string): Promise<boolean> {
 export async function restoreFile(fileId: string): Promise<number> {
   const clientId = settings().clientId.trim();
   if (!clientId) {
-    setError("Enter an OAuth client id first.");
+    setError(translate("Enter an OAuth client id first."));
     return 0;
   }
   setBusy(true);
@@ -281,7 +288,13 @@ export async function restoreFile(fileId: string): Promise<number> {
     const backup = parseBackup(await downloadBackup(clientId, fileId));
     const written = applyBackup(backup, localStorage);
     saveState({ lastRestoreAt: Date.now() });
-    setNote(`Restored ${written} settings from ${backup.savedAt ? new Date(backup.savedAt).toLocaleString() : "the cloud"}.`);
+    setNote(
+      translateWith(
+        "Restored {0} settings from {1}.",
+        written,
+        backup.savedAt ? new Date(backup.savedAt).toLocaleString() : translate("the cloud"),
+      ),
+    );
     return written;
   } catch (e) {
     setError(messageOf(e));
