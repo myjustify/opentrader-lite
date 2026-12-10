@@ -14,9 +14,13 @@
  * The file is one JSON document (`opentrader-backup.json`), replaced in place:
  * Drive keeps 30 days of revisions, which is the undo for a bad restore.
  */
+import { createSignal } from "solid-js";
+
 const GIS_SRC = "https://accounts.google.com/gsi/client";
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const FILE_NAME = "opentrader-backup.json";
+/** Any file the app wrote into the hidden folder matches this prefix. */
+const FILE_PREFIX = "opentrader-backup";
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 
@@ -49,10 +53,16 @@ export class DriveError extends Error {
   }
 }
 
-export type RemoteBackup = { id: string; modifiedTime: string | null; size: number | null };
+export type RemoteBackup = { id: string; name?: string; modifiedTime: string | null; size: number | null };
 
 /** A live access token, kept in memory only. */
 let session: { value: string; expiresAt: number } | null = null;
+/**
+ * Whether a token is held, as a signal so the settings panel flips its
+ * Connect/Disconnect button the moment the token arrives — a plain function
+ * reads nothing reactive, and the panel would only update on a reload.
+ */
+const [connectedSig, setConnectedSig] = createSignal(false);
 /** One token client per client id: GIS binds the callback at construction. */
 const clients = new Map<string, TokenClient>();
 let pending: { resolve: (t: TokenResponse) => void; reject: (e: Error) => void } | null = null;
@@ -60,11 +70,12 @@ let loading: Promise<void> | null = null;
 
 /** True while an access token is held (it may still be near its expiry). */
 export function connected(): boolean {
-  return session !== null && session.expiresAt > Date.now();
+  return connectedSig();
 }
 
 export function disconnect(): void {
   session = null;
+  setConnectedSig(false);
 }
 
 /** Load the GIS script once; it is the only Google code this app pulls in. */
@@ -133,6 +144,7 @@ async function accessToken(clientId: string, interactive: boolean): Promise<stri
 function keep(response: TokenResponse): string {
   const seconds = Number(response.expires_in ?? 3600) || 3600;
   session = { value: response.access_token as string, expiresAt: Date.now() + seconds * 1000 };
+  setConnectedSig(true);
   return session.value;
 }
 
@@ -162,6 +174,7 @@ async function driveFetch(token: string, url: string, init: RequestInit = {}): P
   }
   if (res.status === 401) {
     session = null;
+    setConnectedSig(false);
     throw new DriveAuthError("Google no longer accepts this session: connect again.");
   }
   return res;
@@ -184,6 +197,30 @@ export async function findBackup(clientId: string): Promise<RemoteBackup | null>
   return file ? { id: file.id, modifiedTime: file.modifiedTime ?? null, size: file.size ? Number(file.size) : null } : null;
 }
 
+/** Every backup file the app wrote into the hidden folder, newest first. */
+export async function listBackups(clientId: string): Promise<RemoteBackup[]> {
+  const token = await accessToken(clientId, false);
+  const q = encodeURIComponent(`name contains '${FILE_PREFIX}' and trashed = false`);
+  const url = `${API}?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=50`;
+  const res = await driveFetch(token, url);
+  if (!res.ok) throw await failure(res);
+  const body = (await res.json()) as { files?: { id: string; name?: string; modifiedTime?: string; size?: string }[] };
+  return (body.files ?? []).map((f) => ({
+    id: f.id,
+    name: f.name,
+    modifiedTime: f.modifiedTime ?? null,
+    size: f.size ? Number(f.size) : null,
+  }));
+}
+
+/** Removes one backup file from the hidden folder. */
+export async function deleteBackup(clientId: string, fileId: string): Promise<void> {
+  const token = await accessToken(clientId, false);
+  const res = await driveFetch(token, `${API}/${encodeURIComponent(fileId)}`, { method: "DELETE" });
+  // 404: already gone — treat as success so the list can be cleaned up.
+  if (!res.ok && res.status !== 404) throw await failure(res);
+}
+
 const BOUNDARY = "opentrader-backup-boundary";
 
 function multipart(metadata: Record<string, unknown>, body: string): string {
@@ -202,12 +239,12 @@ function multipart(metadata: Record<string, unknown>, body: string): string {
 }
 
 /** Create the file, or replace its content (Drive keeps the revisions). */
-export async function uploadBackup(clientId: string, body: string, fileId: string | null): Promise<RemoteBackup> {
+export async function uploadBackup(clientId: string, body: string, fileId: string | null, name = FILE_NAME): Promise<RemoteBackup> {
   const token = await accessToken(clientId, false);
   const url = fileId
     ? `${UPLOAD}/${encodeURIComponent(fileId)}?uploadType=multipart&fields=id,modifiedTime,size`
     : `${UPLOAD}?uploadType=multipart&fields=id,modifiedTime,size`;
-  const metadata = fileId ? { name: FILE_NAME } : { name: FILE_NAME, parents: ["appDataFolder"] };
+  const metadata = fileId ? { name } : { name, parents: ["appDataFolder"] };
   const res = await driveFetch(token, url, {
     method: fileId ? "PATCH" : "POST",
     headers: { "content-type": `multipart/related; boundary=${BOUNDARY}` },

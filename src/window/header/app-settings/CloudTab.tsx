@@ -12,7 +12,7 @@
  * Google Cloud (Enable Drive API → OAuth consent → Web application → add this
  * origin); the hint under the field says exactly that.
  */
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, For, onMount, Show } from "solid-js";
 import { CheckField } from "../../../components/form";
 import { translate, translateWith } from "../../../i18n/translator";
 import {
@@ -24,13 +24,16 @@ import {
   cloudSettings,
   cloudState,
   connectAccount,
+  deleteRemote,
   disconnectAccount,
   localSize,
-  remoteBackup,
-  restoreNow,
+  remoteBackups,
+  restoreFile,
   saveCloudSettings,
+  snapshotNow,
+  type RemoteBackup,
 } from "../../../data/cloud/sync";
-import { preloadGoogleSignIn, type RemoteBackup } from "../../../data/cloud/drive";
+import { preloadGoogleSignIn } from "../../../data/cloud/drive";
 import { ConfirmButton, Section } from "./parts";
 
 /** A stored time, or "never" — the two states the panel distinguishes. */
@@ -45,28 +48,36 @@ function size(bytes: number | null): string {
 
 export function CloudTab() {
   const [clientId, setClientId] = createSignal(cloudSettings().clientId);
-  const [remote, setRemote] = createSignal<RemoteBackup | null>(null);
-  const [loadingRemote, setLoadingRemote] = createSignal(false);
+  const [list, setList] = createSignal<RemoteBackup[] | null>(null);
+  const [loadingList, setLoadingList] = createSignal(false);
 
-  const refreshRemote = async () => {
+  const refreshList = async () => {
     if (!cloudConnected() || !cloudSettings().clientId.trim()) return;
-    setLoadingRemote(true);
-    setRemote(await remoteBackup());
-    setLoadingRemote(false);
+    setLoadingList(true);
+    setList(await remoteBackups());
+    setLoadingList(false);
   };
   onMount(() => {
     // Ahead of the click: a popup opened after a network wait gets blocked.
     preloadGoogleSignIn();
-    void refreshRemote();
+    void refreshList();
   });
 
-  const restore = () => {
-    void restoreNow().then((written) => {
+  const restore = (file: RemoteBackup) => {
+    void restoreFile(file.id).then((written) => {
       // Every store read its key at import: only a reload shows the new state.
       if (written > 0) location.reload();
-      else void refreshRemote();
+      else void refreshList();
     });
   };
+
+  const remove = (file: RemoteBackup) => {
+    void deleteRemote(file.id).then(() => void refreshList());
+  };
+
+  /** One list row: file name, size and the moment Drive last touched it. */
+  const rowLabel = (file: RemoteBackup) =>
+    translateWith("{0} · modified {1}", file.name ?? "opentrader-backup.json", file.modifiedTime ? when(Date.parse(file.modifiedTime)) : translate("never"));
 
   const local = () => localSize();
 
@@ -99,7 +110,7 @@ export function CloudTab() {
                 type="button"
                 class="app-settings-btn"
                 disabled={cloudBusy() || !clientId().trim()}
-                onClick={() => void connectAccount(clientId())}
+                onClick={() => void connectAccount(clientId()).then(() => void refreshList())}
               >
                 {cloudBusy() ? "Connecting…" : "Connect to Google Drive"}
               </button>
@@ -110,7 +121,7 @@ export function CloudTab() {
               class="app-settings-btn"
               onClick={() => {
                 disconnectAccount();
-                setRemote(null);
+                setList(null);
               }}
             >
               Disconnect
@@ -129,13 +140,6 @@ export function CloudTab() {
             )}
           </span>
           <span class="app-settings-field-label">
-            {loadingRemote()
-              ? "Checking Drive…"
-              : remote()?.modifiedTime
-                ? translateWith("In Drive: {0}, modified {1}", size(remote()?.size ?? null), when(Date.parse(remote()!.modifiedTime!)))
-                : "No backup in Drive yet."}
-          </span>
-          <span class="app-settings-field-label">
             {translateWith("Last save {0} · last restore {1}", when(cloudState().lastBackupAt), when(cloudState().lastRestoreAt))}
           </span>
         </div>
@@ -144,15 +148,48 @@ export function CloudTab() {
             type="button"
             class="app-settings-btn"
             disabled={cloudBusy() || !cloudSettings().clientId.trim()}
-            onClick={() => void backupNow().then((ok) => ok && void refreshRemote())}
+            onClick={() => void backupNow().then((ok) => ok && void refreshList())}
           >
             {cloudBusy() ? "Working…" : "Back up now"}
           </button>
-          <ConfirmButton label="Restore from cloud" confirmLabel="Replace local settings?" onConfirm={restore} />
+          <button
+            type="button"
+            class="app-settings-btn"
+            disabled={cloudBusy() || !cloudConnected()}
+            onClick={() => void snapshotNow().then((ok) => ok && void refreshList())}
+          >
+            Save snapshot
+          </button>
           <span class="app-settings-field-label">
-            Restoring replaces every setting in this browser with the file's, then reloads the page.
+            {translateWith(
+              "“Back up now” overwrites the current backup; “Save snapshot” writes a separate copy. Restoring replaces every setting in this browser with the file's, then reloads the page.",
+            )}
           </span>
         </div>
+        <div class="app-settings-field">
+          <span class="app-settings-field-label">
+            {loadingList()
+              ? translate("Checking Drive…")
+              : !cloudConnected()
+                ? translate("Connect to see the backups in Drive.")
+                : list() && list()!.length > 0
+                  ? translateWith("{0} backup file(s) in Drive:", list()!.length)
+                  : translate("No backup in Drive yet.")}
+          </span>
+        </div>
+        <For each={list() ?? []}>
+          {(file) => (
+            <div class="app-settings-field">
+              <span class="app-settings-field-label">{rowLabel(file)}</span>
+              <ConfirmButton
+                label={translate("Restore")}
+                confirmLabel={translate("Replace local settings?")}
+                onConfirm={() => restore(file)}
+              />
+              <ConfirmButton label={translate("Delete")} confirmLabel={translate("Delete from Drive?")} onConfirm={() => remove(file)} />
+            </div>
+          )}
+        </For>
         <CheckField
           variant="settings"
           label="Save automatically after a change (at most every 5 minutes)"

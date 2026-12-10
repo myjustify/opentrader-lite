@@ -18,7 +18,18 @@
 import { createSignal } from "solid-js";
 import * as kv from "../kv";
 import { applyBackup, backupBytes, backupEntryCount, collectBackup, isExcluded, parseBackup, type BackupFile } from "./snapshot";
-import { connect, connected, disconnect, downloadBackup, DriveAuthError, findBackup, uploadBackup, type RemoteBackup } from "./drive";
+import {
+  connect,
+  connected,
+  deleteBackup,
+  disconnect,
+  downloadBackup,
+  DriveAuthError,
+  findBackup,
+  listBackups,
+  uploadBackup,
+  type RemoteBackup,
+} from "./drive";
 
 const SETTINGS_KEY = "ot:cloud:settings";
 const STATE_KEY = "ot:cloud:state";
@@ -92,6 +103,7 @@ const [error, setError] = createSignal<string | null>(null);
 const [note, setNote] = createSignal<string | null>(null);
 
 export { settings as cloudSettings, state as cloudState, busy as cloudBusy, error as cloudError, note as cloudNote };
+export type { RemoteBackup };
 
 export const cloudConnected = () => connected();
 
@@ -136,9 +148,9 @@ export async function connectAccount(clientId: string): Promise<void> {
   try {
     saveCloudSettings({ clientId: clientId.trim() });
     await connect(clientId);
-    const remote = await findBackup(clientId).catch(() => null);
-    if (remote) saveState({ fileId: remote.id });
-    setNote(remote ? "Connected — this account already has a backup." : "Connected — no backup in this account yet.");
+    const files = await listBackups(clientId).catch(() => []);
+    saveState({ fileId: files[0]?.id ?? null });
+    setNote(files.length ? `Connected — ${files.length} backup file(s) in Drive.` : "Connected — no backup in Drive yet.");
   } catch (e) {
     setError(messageOf(e));
   } finally {
@@ -188,26 +200,75 @@ export async function backupNow(reason: "manual" | "auto" = "manual"): Promise<b
   }
 }
 
-/** The backup in Drive, if the account has one (for the panel's timestamp). */
-export async function remoteBackup(): Promise<RemoteBackup | null> {
+/** Every backup file in the Drive folder, newest first (null on failure). */
+export async function remoteBackups(): Promise<RemoteBackup[] | null> {
   const clientId = settings().clientId.trim();
   if (!clientId) return null;
   try {
-    const remote = await findBackup(clientId);
-    if (remote && remote.id !== state().fileId) saveState({ fileId: remote.id });
-    return remote;
+    const files = await listBackups(clientId);
+    if (!files.some((f) => f.id === state().fileId)) saveState({ fileId: files[0]?.id ?? null });
+    return files;
   } catch (e) {
     setError(messageOf(e));
     return null;
   }
 }
 
+/** Writes a new, separate snapshot file (the auto/manual save overwrites the
+ *  canonical one instead) named after the moment it was taken. */
+export async function snapshotNow(): Promise<boolean> {
+  const clientId = settings().clientId.trim();
+  if (!clientId) {
+    setError("Enter an OAuth client id first.");
+    return false;
+  }
+  const snap = localSnapshot();
+  if (!snap) {
+    setError("This browser will not let the app read its own storage.");
+    return false;
+  }
+  setBusy(true);
+  setError(null);
+  try {
+    const body = JSON.stringify(snap);
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const remote: RemoteBackup = await uploadBackup(clientId, body, null, `opentrader-backup-${stamp}.json`);
+    saveState({ lastBackupAt: Date.now(), lastBytes: body.length });
+    setNote(`Snapshot saved · ${backupEntryCount(snap)} settings · ${kb(body.length)}`);
+    return remote.id === state().fileId;
+  } catch (e) {
+    setError(messageOf(e));
+    return false;
+  } finally {
+    setBusy(false);
+  }
+}
+
+/** Removes one backup file from Drive. */
+export async function deleteRemote(fileId: string): Promise<boolean> {
+  const clientId = settings().clientId.trim();
+  if (!clientId) return false;
+  setBusy(true);
+  setError(null);
+  try {
+    await deleteBackup(clientId, fileId);
+    if (state().fileId === fileId) saveState({ fileId: null });
+    setNote("Backup deleted from Drive.");
+    return true;
+  } catch (e) {
+    setError(messageOf(e));
+    return false;
+  } finally {
+    setBusy(false);
+  }
+}
+
 /**
- * Replace local state with the file's. The caller reloads the page: every
- * store read its key at import time, so nothing else can pick the new values
- * up. Returns how many entries were written.
+ * Replace local state with the named file's. The caller reloads the page:
+ * every store read its key at import time, so nothing else can pick the new
+ * values up. Returns how many entries were written.
  */
-export async function restoreNow(): Promise<number> {
+export async function restoreFile(fileId: string): Promise<number> {
   const clientId = settings().clientId.trim();
   if (!clientId) {
     setError("Enter an OAuth client id first.");
@@ -216,13 +277,7 @@ export async function restoreNow(): Promise<number> {
   setBusy(true);
   setError(null);
   try {
-    let fileId = state().fileId;
-    if (!fileId) {
-      const existing = await findBackup(clientId);
-      if (!existing) throw new Error("This account has no backup yet.");
-      fileId = existing.id;
-      saveState({ fileId });
-    }
+    saveState({ fileId });
     const backup = parseBackup(await downloadBackup(clientId, fileId));
     const written = applyBackup(backup, localStorage);
     saveState({ lastRestoreAt: Date.now() });
