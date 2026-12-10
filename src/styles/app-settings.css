@@ -702,3 +702,21 @@
 .app-settings-plugin-entry .app-settings-btn { flex: none; white-space: nowrap; }
 .app-settings-plugin-map-row { display: flex; align-items: center; gap: 8px; }
 .app-settings-plugin-map-row .app-settings-input { flex: 1; min-width: 0; }
+
+/* ── Cloud backups dialog ────────────────────────────────────────────────── */
+.cloud-backups-dialog {
+  width: 540px;
+  height: auto;
+  max-height: 72vh;
+}
+.cloud-backups-body {
+  padding: 16px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.cloud-backups-row {
+  padding-block: 6px;
+  border-bottom: 1px solid var(--color-divider-hover);
+}

@@ -12,7 +12,7 @@
  * Google Cloud (Enable Drive API → OAuth consent → Web application → add this
  * origin); the hint under the field says exactly that.
  */
-import { createSignal, For, onMount, Show } from "solid-js";
+import { createSignal, onMount, Show } from "solid-js";
 import { CheckField } from "../../../components/form";
 import { translate, translateWith } from "../../../i18n/translator";
 import {
@@ -24,17 +24,14 @@ import {
   cloudSettings,
   cloudState,
   connectAccount,
-  deleteRemote,
   disconnectAccount,
   localSize,
-  remoteBackups,
-  restoreFile,
   saveCloudSettings,
   snapshotNow,
-  type RemoteBackup,
 } from "../../../data/cloud/sync";
 import { preloadGoogleSignIn } from "../../../data/cloud/drive";
-import { ConfirmButton, Section } from "./parts";
+import { Section } from "./parts";
+import { CloudBackupsDialog } from "./CloudBackupsDialog";
 
 /** A stored time, or "never" — the two states the panel distinguishes. */
 function when(at: number | null): string {
@@ -48,38 +45,13 @@ function size(bytes: number | null): string {
 
 export function CloudTab() {
   const [clientId, setClientId] = createSignal(cloudSettings().clientId);
-  const [list, setList] = createSignal<RemoteBackup[] | null>(null);
-  /** The restore picker is open — the list loads when it opens, not before. */
-  const [picker, setPicker] = createSignal(false);
-  const [loadingList, setLoadingList] = createSignal(false);
-
-  const refreshList = async () => {
-    if (!cloudConnected() || !cloudSettings().clientId.trim()) return;
-    setLoadingList(true);
-    setList(await remoteBackups());
-    setLoadingList(false);
-  };
+  /** The backup-list dialog is open. */
+  const [showList, setShowList] = createSignal(false);
   onMount(() => {
     // Ahead of the click: a popup opened after a network wait gets blocked.
     preloadGoogleSignIn();
-    void refreshList();
   });
 
-  const restore = (file: RemoteBackup) => {
-    void restoreFile(file.id).then((written) => {
-      // Every store read its key at import: only a reload shows the new state.
-      if (written > 0) location.reload();
-      else void refreshList();
-    });
-  };
-
-  const remove = (file: RemoteBackup) => {
-    void deleteRemote(file.id).then(() => void refreshList());
-  };
-
-  /** One list row: file name, size and the moment Drive last touched it. */
-  const rowLabel = (file: RemoteBackup) =>
-    translateWith("{0} · modified {1}", file.name ?? "opentrader-backup.json", file.modifiedTime ? when(Date.parse(file.modifiedTime)) : translate("never"));
 
   const local = () => localSize();
 
@@ -112,7 +84,7 @@ export function CloudTab() {
                 type="button"
                 class="app-settings-btn"
                 disabled={cloudBusy() || !clientId().trim()}
-                onClick={() => void connectAccount(clientId()).then(() => void refreshList())}
+                onClick={() => void connectAccount(clientId())}
               >
                 {cloudBusy() ? translate("Connecting…") : translate("Connect to Google Drive")}
               </button>
@@ -123,8 +95,7 @@ export function CloudTab() {
               class="app-settings-btn"
               onClick={() => {
                 disconnectAccount();
-                setList(null);
-                setPicker(false);
+                setShowList(false);
               }}
             >
               {translate("Disconnect")}
@@ -151,7 +122,7 @@ export function CloudTab() {
             type="button"
             class="app-settings-btn"
             disabled={cloudBusy() || !cloudSettings().clientId.trim()}
-            onClick={() => void backupNow().then((ok) => ok && void refreshList())}
+            onClick={() => void backupNow()}
           >
             {cloudBusy() ? translate("Working…") : translate("Back up now")}
           </button>
@@ -159,7 +130,7 @@ export function CloudTab() {
             type="button"
             class="app-settings-btn"
             disabled={cloudBusy() || !cloudConnected()}
-            onClick={() => void snapshotNow().then((ok) => ok && void refreshList())}
+            onClick={() => void snapshotNow()}
           >
             {translate("Save snapshot")}
           </button>
@@ -174,10 +145,7 @@ export function CloudTab() {
             type="button"
             class="app-settings-btn"
             disabled={cloudBusy() || !cloudConnected()}
-            onClick={() => {
-              setPicker(!picker());
-              void refreshList();
-            }}
+            onClick={() => setShowList(true)}
           >
             {translate("Restore from cloud")}
           </button>
@@ -185,33 +153,8 @@ export function CloudTab() {
             {translate("Restoring replaces every setting in this browser with the file's, then reloads the page.")}
           </span>
         </div>
-        <Show when={picker()}>
-          <div class="app-settings-field">
-            <span class="app-settings-field-label">
-              {loadingList()
-                ? translate("Checking Drive…")
-                : list() && list()!.length > 0
-                  ? translateWith("{0} backup file(s) in Drive — pick one to restore, or delete it:", list()!.length)
-                  : translate("No backup in Drive yet.")}
-            </span>
-          </div>
-          <For each={list() ?? []}>
-            {(file) => (
-              <div class="app-settings-field">
-                <span class="app-settings-field-label">{rowLabel(file)}</span>
-                <ConfirmButton
-                  label={translate("Restore this file")}
-                  confirmLabel={translate("Replace local settings?")}
-                  onConfirm={() => restore(file)}
-                />
-                <ConfirmButton
-                  label={translate("Delete")}
-                  confirmLabel={translate("Delete from Drive?")}
-                  onConfirm={() => remove(file)}
-                />
-              </div>
-            )}
-          </For>
+        <Show when={showList()}>
+          <CloudBackupsDialog onClose={() => setShowList(false)} />
         </Show>
         <CheckField
           variant="settings"
