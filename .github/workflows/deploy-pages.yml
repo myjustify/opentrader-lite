@@ -32,6 +32,11 @@ jobs:
           # 1869 indicator chunks: the build needs a bigger V8 heap than the
           # runner's default.
           NODE_OPTIONS: --max-old-space-size=6144
+          # Google Cloud backup OAuth client id (repo secret; see .env.example).
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          # Optional Binance upstream overrides (unset = public defaults).
+          VITE_BINANCE_REST_UPSTREAM: ${{ secrets.VITE_BINANCE_REST_UPSTREAM }}
+          VITE_BINANCE_WS_UPSTREAM: ${{ secrets.VITE_BINANCE_WS_UPSTREAM }}
         run: |
           BASE="/${GITHUB_REPOSITORY#*/}/"
           npx vite build --mode web --base "$BASE"
