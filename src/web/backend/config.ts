@@ -30,9 +30,14 @@ export type NetConfig = {
   proxyUrl: string;
 };
 
+/** Binance's public read-only mirrors, overridable per deployment via the
+ *  build's `.env.local` (VITE_BINANCE_REST_UPSTREAM / VITE_BINANCE_WS_UPSTREAM). */
+const ENV_REST = (import.meta.env.VITE_BINANCE_REST_UPSTREAM as string | undefined)?.trim();
+const ENV_WS = (import.meta.env.VITE_BINANCE_WS_UPSTREAM as string | undefined)?.trim();
+
 export const DEFAULT_NET: NetConfig = {
-  rest: "https://data-api.binance.vision",
-  ws: "wss://data-stream.binance.vision",
+  rest: ENV_REST || "https://data-api.binance.vision",
+  ws: ENV_WS || "wss://data-stream.binance.vision",
   // A dev build starts on the dev server's forwarder: it is the same origin
   // (so no CORS surprise), it rides the machine's HTTPS_PROXY when one is set
   // (Clash, a corporate proxy) and it is plain direct when none is. A built

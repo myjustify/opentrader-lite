@@ -16,8 +16,19 @@ import https from "node:https";
 import net from "node:net";
 import tls from "node:tls";
 
-const REST_UPSTREAM = "https://data-api.binance.vision";
-const WS_UPSTREAM = "wss://data-stream.binance.vision";
+/** Upstream bases, overridable per deployment: the build's .env.local (loaded
+ *  into process.env by vite.config.ts) or the shell. VITE_-prefixed names are
+ *  accepted so one pair of variables serves both the page and this forwarder. */
+function upstream(names, fallback) {
+  for (const n of names) {
+    const v = process.env[n]?.trim();
+    if (v) return v;
+  }
+  return fallback;
+}
+
+const REST_UPSTREAM = upstream(["BINANCE_REST_UPSTREAM", "VITE_BINANCE_REST_UPSTREAM"], "https://data-api.binance.vision");
+const WS_UPSTREAM = upstream(["BINANCE_WS_UPSTREAM", "VITE_BINANCE_WS_UPSTREAM"], "wss://data-stream.binance.vision");
 
 function proxyUrl() {
   const raw =

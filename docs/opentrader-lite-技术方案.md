@@ -328,7 +328,7 @@ M1~M3 是并行度最高的部分，两个人可以同时开工。
 
 | 模式 | REST | WebSocket | 用途 |
 |---|---|---|---|
-| `direct` | 直连 `data-api.binance.vision` | 直连 `data-stream.binance.vision` | 默认，海外网络 |
+| `direct` | 直连 `data-api.binance.vision`（默认，可用 `VITE_BINANCE_REST_UPSTREAM` 覆盖） | 直连 `data-stream.binance.vision`（默认，可用 `VITE_BINANCE_WS_UPSTREAM` 覆盖） | 默认，海外网络 |
 | `prefix` | `<proxy>/<完整URL>` | `<proxy>/<完整URL>` | 自建反代（如 Cloudflare Worker） |
 | `query` | `<proxy>?url=<编码后的URL>` | 不支持（退回 direct） | CORS 代理服务 |
 | `dev` | 同源 `/binance-rest/*` | 同源 `/binance-ws/*` | 走 Vite 进程的 `HTTPS_PROXY` |
@@ -418,4 +418,4 @@ worker.js       1360 KB                指标计算 Worker（oakscriptjs + 指�
 
 ### 11.3 已废弃的环境变量
 
-上游遗留的 `OPENTRADER_SERVER`、`OPENTRADER_GATEWAY_TOKEN`、`DATA_PROVIDER` 在 web-only 版本中**均无代码引用**：行情直连 Binance 公共只读接口（dev 由 `scripts/binance-forward.mjs` 转发），provider 由 `src/web/backend/index.ts` 的 `get_data_provider` 硬编码为 `binance`。唯一生效的变量是 `VITE_GOOGLE_CLIENT_ID`（另有 `HTTPS_PROXY`/`HTTP_PROXY` 供 dev 转发器使用）。
+上游遗留的 `OPENTRADER_SERVER`、`OPENTRADER_GATEWAY_TOKEN`、`DATA_PROVIDER` 在 web-only 版本中**均无代码引用**：行情直连 Binance 公共只读接口（dev 由 `scripts/binance-forward.mjs` 转发），provider 由 `src/web/backend/index.ts` 的 `get_data_provider` 硬编码为 `binance`。生效的变量是 `VITE_GOOGLE_CLIENT_ID`、`VITE_BINANCE_REST_UPSTREAM` / `VITE_BINANCE_WS_UPSTREAM`（Binance 上游镜像，页面 direct 模式与 dev 转发器共用，见 `.env.example`；转发器同时接受不带 `VITE_` 前缀的 `BINANCE_REST_UPSTREAM` / `BINANCE_WS_UPSTREAM`），另有 `HTTPS_PROXY`/`HTTP_PROXY` 供 dev 转发器使用。

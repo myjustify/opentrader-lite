@@ -1,4 +1,4 @@
-import { defineConfig, searchForWorkspaceRoot } from "vite";
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
 // @ts-expect-error node builtin (the project has no @types/node)
 import { fileURLToPath } from "node:url";
 import solid from "vite-plugin-solid";
@@ -32,7 +32,13 @@ const webCacheHeaders = () => ({
   },
 });
 
-export default defineConfig(async ({ mode }: { mode: string }) => ({
+export default defineConfig(async ({ mode }: { mode: string }) => {
+  // .env/.env.local (all names, not just VITE_*): the Binance forwarder reads
+  // its upstream bases from the environment, and Vite does not load these
+  // into process.env on its own.
+  const fileEnv = loadEnv(mode, process.cwd(), "");
+  for (const [k, v] of Object.entries(fileEnv)) if (!(k in process.env)) process.env[k] = v;
+  return {
   plugins: [
     solid(),
     tailwindcss(),
@@ -94,4 +100,5 @@ export default defineConfig(async ({ mode }: { mode: string }) => ({
       allow: [searchForWorkspaceRoot(process.cwd()), drawingCore, drawingRuntime],
     },
   },
-}));
+  };
+});
