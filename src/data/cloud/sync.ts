@@ -25,6 +25,15 @@ const STATE_KEY = "ot:cloud:state";
 
 /** Wait this long after a change before saving (a drag of a panel is one write per frame). */
 const AUTO_DEBOUNCE_MS = 20_000;
+
+/**
+ * The Google OAuth client id used by Cloud backup, taken from the build-time
+ * environment (`.env.local`: VITE_GOOGLE_CLIENT_ID). A client id is public
+ * information — not a secret — but keeping it in the environment keeps the
+ * repo free of per-deployment values. The settings field stays editable so a
+ * personal client can replace whatever the build provides.
+ */
+const ENV_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
 /** And never more often than this, however busy the app is. */
 const AUTO_MIN_GAP_MS = 5 * 60_000;
 
@@ -48,9 +57,12 @@ function readSettings(): CloudSettings {
   try {
     const raw = kv.getItem(SETTINGS_KEY);
     const v = raw ? (JSON.parse(raw) as Partial<CloudSettings>) : null;
-    return { clientId: typeof v?.clientId === "string" ? v.clientId : "", auto: v?.auto === true };
+    return {
+      clientId: typeof v?.clientId === "string" && v.clientId.trim() ? v.clientId : ENV_CLIENT_ID,
+      auto: v?.auto === true,
+    };
   } catch {
-    return { clientId: "", auto: false };
+    return { clientId: ENV_CLIENT_ID, auto: false };
   }
 }
 
