@@ -151,6 +151,7 @@ export async function connectAccount(clientId: string): Promise<void> {
     await connect(clientId);
     const files = await listBackups(clientId).catch(() => []);
     saveState({ fileId: files[0]?.id ?? null });
+    if (settings().auto && dirty && !timer) schedule();
     setNote(
       files.length
         ? translateWith("Connected — {0} backup file(s) in Drive.", files.length)
@@ -327,6 +328,10 @@ function schedule(): void {
 
 async function runAuto(): Promise<void> {
   if (!dirty) return;
+  // No live token: doing nothing is the point. An automatic save must never
+  // start a Google flow by itself (a popup out of nowhere, a consent prompt);
+  // the change stays dirty and uploads once the user connects.
+  if (!connected()) return;
   const since = Date.now() - lastAutoAt;
   if (lastAutoAt && since < AUTO_MIN_GAP_MS) {
     timer = setTimeout(() => {
@@ -355,6 +360,7 @@ export function initCloudSync(): void {
     if (isExcluded(key)) return;
     if (!settings().auto || !settings().clientId.trim()) return;
     dirty = true;
+    if (!connected()) return; // no Google flow until the user connects
     schedule();
   });
 }
