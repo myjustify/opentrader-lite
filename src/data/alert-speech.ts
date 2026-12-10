@@ -24,6 +24,15 @@ export function speechLang(text: string): string {
   return /[\u3400-\u9fff]/.test(text) ? "zh-CN" : "en-US";
 }
 
+/** The installed voice matching `lang` (prefix match, "Google"/system voices first), or null. */
+function voiceFor(lang: string): SpeechSynthesisVoice | null {
+  if (typeof window.speechSynthesis.getVoices !== "function") return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+  const match = voices.filter((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+  return match.find((v) => /google/i.test(v.name)) ?? match.find((v) => v.localService) ?? match[0] ?? null;
+}
+
 /** Read `text` aloud. A missing engine, empty text or a failing utterance is a no-op. */
 export function speakAlert(text: string): void {
   const content = text.trim();
@@ -31,9 +40,18 @@ export function speakAlert(text: string): void {
   try {
     const u = new window.SpeechSynthesisUtterance(content);
     u.lang = speechLang(content);
+    const voice = voiceFor(u.lang);
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    }
     u.volume = Math.max(0, Math.min(1, alertSettings.volume() / 100));
     u.rate = 1;
     u.pitch = 1;
+    u.onerror = (e) => console.warn("[alerts] speech failed", e.error ?? e);
+    // A stale queue (an engine wedged by a background-tab pause) would keep new
+    // utterances silent: clear it first.
+    window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
   } catch {
     /* speech engine unavailable — other notifications still deliver */

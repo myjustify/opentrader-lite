@@ -61,6 +61,7 @@ describe("alert speech", () => {
     speakAlert("   ");
     expect(mocks.spoken).toHaveLength(1);
     stopAlertSpeech();
-    expect(mocks.cancelled).toBe(1);
+    // speakAlert clears the stale queue before each speak (1) plus the explicit stop (1).
+    expect(mocks.cancelled).toBe(2);
   });
 });
