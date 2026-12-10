@@ -7,10 +7,10 @@
   "scripts": {
     "postinstall": "node scripts/patch-libraries.mjs",
     "dev": "vite --mode web",
-    "build": "NODE_OPTIONS=--max-old-space-size=6144 vite build --mode web",
+    "build": "vite build --mode web",
     "serve": "vite preview",
     "dev:web": "vite --mode web",
-    "build:web": "NODE_OPTIONS=--max-old-space-size=6144 vite build --mode web",
+    "build:web": "vite build --mode web",
     "smoke": "node scripts/smoke.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
