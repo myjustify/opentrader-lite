@@ -58,6 +58,10 @@ void hydrateKv().finally(async () => {
   // Anonymous usage statistics (reads kv, so after hydration).
   const { initAnalytics } = await import("./data/analytics");
   initAnalytics();
+  // Settings > Cloud backup: starts watching for changes (it saves nothing until
+  // the panel is set up, and never restores by itself).
+  const { initCloudSync } = await import("./data/cloud/sync");
+  initCloudSync();
 });
 
 /** Minimum time the startup splash stays up, from page start, so its delay

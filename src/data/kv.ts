@@ -85,6 +85,23 @@ function notifyExternal(key: string, raw: string | null): void {
   }
 }
 
+/** Told about every write this window makes (the cloud backup counts them to
+ *  know when there is something new to save). External changes are not
+ *  re-reported: the window that wrote them already saw its own write. */
+type WriteCb = (key: string, raw: string | null) => void;
+const writeSubs = new Set<WriteCb>();
+
+export function onAnyWrite(cb: WriteCb): () => void {
+  writeSubs.add(cb);
+  return () => writeSubs.delete(cb);
+}
+
+function notifyWrite(key: string, raw: string | null): void {
+  for (const cb of [...writeSubs]) {
+    try { cb(key, raw); } catch (e) { console.error(`[kv] write subscriber error for ${key}`, e); }
+  }
+}
+
 /** True inside the Tauri shell (where the store plugin is wired up). Inlined to
  *  keep this module dependency-free so it can load before anything else. */
 function isTauri(): boolean {
@@ -242,10 +259,12 @@ export function setItem(key: string, value: string): void {
     mem.set(key, value); // synchronous: reads see it immediately
     pending.set(key, value); // durable write + broadcast are coalesced (see flushPending)
     scheduleFlush();
+    notifyWrite(key, value);
     return;
   }
   try {
     localStorage.setItem(key, value);
+    notifyWrite(key, value);
   } catch (e) {
     console.error(`[kv] persist failed for ${key}`, e);
   }
@@ -258,10 +277,12 @@ export function removeItem(key: string): void {
     mem.delete(key);
     pending.set(key, null); // coalesced delete + broadcast (see flushPending)
     scheduleFlush();
+    notifyWrite(key, null);
     return;
   }
   try {
     localStorage.removeItem(key);
+    notifyWrite(key, null);
   } catch (e) {
     console.error(`[kv] remove failed for ${key}`, e);
   }
