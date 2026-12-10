@@ -14,7 +14,13 @@ export function Section(props: { label: string; children: JSX.Element }) {
 
 /** Two-click confirm: the first click arms the button (label swaps to
  *  `confirmLabel`) and a timeout disarms it; the second click runs `action`. */
-export function ConfirmButton(props: { label: string; confirmLabel: string; onConfirm: () => void }) {
+export function ConfirmButton(props: {
+  label: string;
+  confirmLabel: string;
+  /** Optional: a disabled button cannot arm or fire (e.g. while a request runs). */
+  disabled?: boolean;
+  onConfirm: () => void;
+}) {
   const [armed, setArmed] = createSignal(false);
   let timer: number | undefined;
   onCleanup(() => window.clearTimeout(timer));
@@ -22,7 +28,9 @@ export function ConfirmButton(props: { label: string; confirmLabel: string; onCo
     <button
       type="button"
       class={`app-settings-btn${armed() ? " is-armed" : ""}`}
+      disabled={props.disabled}
       onClick={() => {
+        if (props.disabled) return;
         if (!armed()) {
           setArmed(true);
           timer = window.setTimeout(() => setArmed(false), 4000);

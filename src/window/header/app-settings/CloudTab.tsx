@@ -49,6 +49,8 @@ function size(bytes: number | null): string {
 export function CloudTab() {
   const [clientId, setClientId] = createSignal(cloudSettings().clientId);
   const [list, setList] = createSignal<RemoteBackup[] | null>(null);
+  /** The restore picker is open — the list loads when it opens, not before. */
+  const [picker, setPicker] = createSignal(false);
   const [loadingList, setLoadingList] = createSignal(false);
 
   const refreshList = async () => {
@@ -122,6 +124,7 @@ export function CloudTab() {
               onClick={() => {
                 disconnectAccount();
                 setList(null);
+                setPicker(false);
               }}
             >
               {translate("Disconnect")}
@@ -167,29 +170,49 @@ export function CloudTab() {
           </span>
         </div>
         <div class="app-settings-field">
+          <button
+            type="button"
+            class="app-settings-btn"
+            disabled={cloudBusy() || !cloudConnected()}
+            onClick={() => {
+              setPicker(!picker());
+              void refreshList();
+            }}
+          >
+            {translate("Restore from cloud")}
+          </button>
           <span class="app-settings-field-label">
-            {loadingList()
-              ? translate("Checking Drive…")
-              : !cloudConnected()
-                ? translate("Connect to see the backups in Drive.")
-                : list() && list()!.length > 0
-                  ? translateWith("{0} backup file(s) in Drive:", list()!.length)
-                  : translate("No backup in Drive yet.")}
+            {translate("Restoring replaces every setting in this browser with the file's, then reloads the page.")}
           </span>
         </div>
-        <For each={list() ?? []}>
-          {(file) => (
-            <div class="app-settings-field">
-              <span class="app-settings-field-label">{rowLabel(file)}</span>
-              <ConfirmButton
-                label={translate("Restore")}
-                confirmLabel={translate("Replace local settings?")}
-                onConfirm={() => restore(file)}
-              />
-              <ConfirmButton label={translate("Delete")} confirmLabel={translate("Delete from Drive?")} onConfirm={() => remove(file)} />
-            </div>
-          )}
-        </For>
+        <Show when={picker()}>
+          <div class="app-settings-field">
+            <span class="app-settings-field-label">
+              {loadingList()
+                ? translate("Checking Drive…")
+                : list() && list()!.length > 0
+                  ? translateWith("{0} backup file(s) in Drive — pick one to restore, or delete it:", list()!.length)
+                  : translate("No backup in Drive yet.")}
+            </span>
+          </div>
+          <For each={list() ?? []}>
+            {(file) => (
+              <div class="app-settings-field">
+                <span class="app-settings-field-label">{rowLabel(file)}</span>
+                <ConfirmButton
+                  label={translate("Restore this file")}
+                  confirmLabel={translate("Replace local settings?")}
+                  onConfirm={() => restore(file)}
+                />
+                <ConfirmButton
+                  label={translate("Delete")}
+                  confirmLabel={translate("Delete from Drive?")}
+                  onConfirm={() => remove(file)}
+                />
+              </div>
+            )}
+          </For>
+        </Show>
         <CheckField
           variant="settings"
           label="Save automatically after a change (at most every 5 minutes)"
