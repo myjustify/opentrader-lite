@@ -356,9 +356,22 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
     // caller runs this per quote / per visible-range change).
     const last = cx.latestBar();
     const yLast = last ? cx.series!.priceToCoordinate(last.close) : null;
+    // The last-price label is the countdown plate: up to three rows (price,
+    // percentage, countdown), centred on the price row and extending
+    // DOWNWARD — a plain distance check against the price row misses the
+    // rows under it.
+    const plate = cx.countdown.getState();
+    const rowH = t.scaleFontSize + 6;
+    const plateRows = plate.visible ? [plate.priceText, plate.pctText, plate.text].filter((r) => r.length > 0).length : 0;
     const labelOverlaps = (price: number) => {
       const y = cx.series!.priceToCoordinate(price);
-      return y != null && yLast != null && Math.abs(y - yLast) < 18;
+      if (y == null || yLast == null) return false;
+      if (plateRows > 0) {
+        const top = yLast - rowH / 2;
+        const bottom = top + rowH * plateRows;
+        return y + rowH / 2 > top && y - rowH / 2 < bottom;
+      }
+      return Math.abs(y - yLast) < rowH;
     };
     const showHi = t.highLowLabels && !labelOverlaps(hi);
     const showLo = t.highLowLabels && !labelOverlaps(lo);
