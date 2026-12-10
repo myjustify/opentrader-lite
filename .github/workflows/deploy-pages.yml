@@ -28,6 +28,10 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Build (web, repo base path)
+        env:
+          # 1869 indicator chunks: the build needs a bigger V8 heap than the
+          # runner's default.
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           BASE="/${GITHUB_REPOSITORY#*/}/"
           npx vite build --mode web --base "$BASE"
