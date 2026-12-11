@@ -1,0 +1,57 @@
+# GitHub Pages: build the web-only build (`vite --mode web`) and publish it.
+# The site is served at https://<owner>.github.io/<repo>/ — the base path is
+# derived from the repo name so the same workflow works on any fork.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [cleanup/web-only, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build (web, repo base path)
+        env:
+          # 1869 indicator chunks: the build needs a bigger V8 heap than the
+          # runner's default.
+          NODE_OPTIONS: --max-old-space-size=6144
+          # Google Cloud backup OAuth client id (repo secret; see .env.example).
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          # Optional Binance upstream overrides (unset = public defaults).
+          VITE_BINANCE_REST_UPSTREAM: ${{ secrets.VITE_BINANCE_REST_UPSTREAM }}
+          VITE_BINANCE_WS_UPSTREAM: ${{ secrets.VITE_BINANCE_WS_UPSTREAM }}
+        run: |
+          BASE="/${GITHUB_REPOSITORY#*/}/"
+          npx vite build --mode web --base "$BASE"
+          touch dist-web/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

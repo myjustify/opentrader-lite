@@ -40,12 +40,11 @@ import { startAlertEngine, onAlertFire } from "./data/alert-engine";
 import { whenAlertLeader } from "./data/alert-backend";
 import { startScreenAlerts } from "./data/screen-alerts";
 import { AlertToasts, type AlertToastData } from "./window/alerts/AlertToast";
-import { UpdateRequiredBanner } from "./window/shell/UpdateRequiredBanner";
 import { NewBuildBanner } from "./window/shell/NewBuildBanner";
 import { loadTabTitleParts, saveTabTitleParts, type TabTitlePartState } from "./window/shell/tab-title";
 import { reopenLabel } from "./window/shell/closed-stack";
 import { initShellBus } from "./window/shell/shell-bus";
-import { currentWindowLabel, initWindowStorageCleanup, isTauri, openScreenerWindow, toggleFullscreen } from "./window/shell/window-bridge";
+import { currentWindowLabel, initWindowStorageCleanup, isTauri, toggleFullscreen } from "./window/shell/window-bridge";
 import { RightRail } from "./window/right-rail/RightRail";
 import { BottomBar } from "./window/bottom-bar/BottomBar";
 import { OakScriptPanel } from "./window/oakscript/OakScriptPanel";
@@ -57,11 +56,9 @@ import { showLabLogs } from "./window/script-lab/lab-footer";
 import { intervalSeconds } from "./window/strategy-tester/equity-data";
 import { PROPERTIES_INPUT, isStrategyId } from "./window/chart/indicators/strategy-entries";
 import { ScreenerPanel } from "./window/screener/ScreenerPanel";
-import { AssistantPanel } from "./window/assistant/AssistantPanel";
-import { assistantPanel } from "./data/assistant/panel";
 import { screenerPanel, type ScreenerPlacement } from "./data/screener-store";
 import { SCREENER_PLACE_EVENT } from "./window/screener/ScreenerPanel";
-import { SCREENER_PICK_EVENT } from "./window/screener/ScreenerWindow";
+import { SCREENER_PICK_EVENT } from "./window/screener/events";
 import { listen } from "@tauri-apps/api/event";
 import { CHART_TYPE_IDS, chartTypeAllowed, rememberSingleValueType, type ChartTypeId } from "./window/chart/chart-types";
 import { forgetTickerInfo, isAdjusted, setAdjusted, isEconomicSymbol, tickCount, isChartableResolution, isFullSymbol, isIntradayInterval, isIntradayResolution, symbolServesResolution, tickerOf, toFullSymbol, type SessionId } from "./data/datafeed";
@@ -694,14 +691,6 @@ function App() {
     }),
   );
 
-  // The screener in its own window: opening it (the rail button) opens or raises the window; its row picks change
-  // this window's chart (the main window only).
-  createEffect(() => {
-    if (screenerPanel.open() && screenerPanel.placement() === "window") {
-      openScreenerWindow();
-      screenerPanel.setOpen(false);
-    }
-  });
   if (windowLabel === "main" && isTauri()) {
     const off = listen<{ ticker: string }>(SCREENER_PICK_EVENT, (e) => onSymbolPicked(e.payload.ticker));
     const offPlace = listen<{ placement: ScreenerPlacement }>(SCREENER_PLACE_EVENT, (e) => {
@@ -735,35 +724,6 @@ function App() {
   }
 
   onMount(() => onCleanup(initShellBus({ stripIndexAt: appTabs.stripIndexAt, insertTab: appTabs.insertTab })));
-
-  // Settings > Coding agents: the agent tool calls the endpoint hands this window (src/agent/), and the AI assistant
-  // panel's.
-  onMount(() => {
-    if (!isTauri()) return;
-    let stop: (() => void) | null = null;
-    let gone = false;
-    void Promise.all([import("./agent/bridge"), import("./data/assistant/session")]).then(([{ createAgentServer, installAgentBridge }, { setAssistantHost }]) => {
-      if (gone) return;
-      const server = createAgentServer({
-        tabs: appTabs,
-        edits: chartEdits,
-        drawings: drawingStore,
-        setSymbol: (full) => {
-          recordRecentSymbol("search", full);
-          setSymbol(full);
-        },
-        setInterval,
-        layouts,
-      });
-      // The AI assistant panel runs the same tools in this window.
-      setAssistantHost(server);
-      stop = installAgentBridge(server);
-    });
-    onCleanup(() => {
-      gone = true;
-      stop?.();
-    });
-  });
 
   // Community: the active chart attached to a post, a shared chart opened on it (#206).
   onMount(() => {
@@ -1362,10 +1322,9 @@ function App() {
           cloneDrawing={cloneDrawing}
           pressedTab={(id) =>
             (id === "screener-dialog-button" && screenerPanel.open()) ||
-            (id === "trade-journal-button" && tradeJournal.open()) ||
-            (id === "assistant-button" && assistantPanel.open())
+            (id === "trade-journal-button" && tradeJournal.open())
           }
-          collapsedTab={(id) => (id === "screener-dialog-button" && screenerPanel.collapsed()) || (id === "assistant-button" && assistantPanel.collapsed())}
+          collapsedTab={(id) => id === "screener-dialog-button" && screenerPanel.collapsed()}
           onOpenAlertSettings={() => setAppSettingsTab("alerts")}
         />
         </Show>
@@ -1373,10 +1332,6 @@ function App() {
       </div>
       <Show when={screenerPanel.open() && screenerPanel.placement() === "right"}>
         <ScreenerPanel windowLabel={windowLabel} onSymbolPicked={onSymbolPicked} />
-      </Show>
-      {/* AI assistant (desktop: its requests go through Rust). */}
-      <Show when={assistantPanel.open() && isTauri()}>
-        <AssistantPanel ticker={tickerOf(symbol())} />
       </Show>
       </div>
       <Show when={openMenu() && currentMenuDef() && anchorRect()}>
@@ -1519,7 +1474,6 @@ function App() {
       </Show>
       {/* Settings → Alerts → "Automatically hide toasts" (focused pane, default
           on): off keeps a popup until it is closed. */}
-      <UpdateRequiredBanner />
       <NewBuildBanner />
       <AlertToasts
         toasts={alertToasts()}

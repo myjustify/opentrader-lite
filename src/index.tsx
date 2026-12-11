@@ -28,9 +28,6 @@ void hydrateKv().finally(async () => {
   // Restart: main may take over a saved window's tabs (window session).
   const { adoptSavedWindowTabs } = await import("./window/shell/window-bridge");
   await adoptSavedWindowTabs();
-  // Update state for the title bar, main menu and Settings > About.
-  const { initAppUpdate } = await import("./data/app-update");
-  initAppUpdate();
   // The run's app zoom (a window opened after a change takes it).
   const { initAppZoom } = await import("./data/app-zoom");
   initAppZoom();
@@ -38,20 +35,6 @@ void hydrateKv().finally(async () => {
   const { startTranslation } = await import("./i18n/language");
   await startTranslation().finally(() => document.getElementById("splash")?.classList.add("is-translated"));
   const { render } = await import("solid-js/web");
-  // The screener's own window (placement "Separate window") holds the screener only.
-  if (new URLSearchParams(location.search).get("view") === "screener") {
-    const { ScreenerWindow } = await import("./window/screener/ScreenerWindow");
-    render(() => <ScreenerWindow />, document.getElementById("root") as HTMLElement);
-    hideSplash();
-    return;
-  }
-  // The OakScript editor's own window (#325, "Open editor ▸ New window") holds the editor only.
-  if (new URLSearchParams(location.search).get("view") === "oakscript") {
-    const { OakScriptWindow } = await import("./window/oakscript/OakScriptWindow");
-    render(() => <OakScriptWindow />, document.getElementById("root") as HTMLElement);
-    hideSplash();
-    return;
-  }
   // An embedded widget (#339) holds that widget only (index.html shows no splash in an embed).
   const embed = embedConfig();
   if (embed && embed.widget !== "chart") {
@@ -75,6 +58,10 @@ void hydrateKv().finally(async () => {
   // Anonymous usage statistics (reads kv, so after hydration).
   const { initAnalytics } = await import("./data/analytics");
   initAnalytics();
+  // Settings > Cloud backup: starts watching for changes (it saves nothing until
+  // the panel is set up, and never restores by itself).
+  const { initCloudSync } = await import("./data/cloud/sync");
+  initCloudSync();
 });
 
 /** Minimum time the startup splash stays up, from page start, so its delay

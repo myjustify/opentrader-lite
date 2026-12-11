@@ -10,7 +10,6 @@ import type { ChildStudyParent } from "../../data/app-events";
 import { createSignal } from "solid-js";
 import * as kv from "../../data/kv";
 import type { OpenAlertDialogDetail } from "../../data/app-events";
-import { assistantPanel } from "../../data/assistant/panel";
 import { screenerPanel } from "../../data/screener-store";
 import { tradeJournal } from "../../data/trade-journal";
 import type { AppSettingsTabId } from "../header/AppSettingsDialog";
@@ -138,11 +137,6 @@ export const onRailTabSelect = (id: string | null): void => {
   }
   if (id === "trade-journal-button") {
     tradeJournal.setOpen(!tradeJournal.open());
-    return;
-  }
-  // AI assistant: toggles its panel (right of the layout).
-  if (id === "assistant-button") {
-    assistantPanel.toggle();
     return;
   }
   // Screeners: toggles the stock screener split view (right of the layout).

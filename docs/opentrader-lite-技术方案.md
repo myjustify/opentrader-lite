@@ -13,14 +13,13 @@
    - `lightweight-charts-indicators` 0.28.1 —— 1869 个指标（117 标准 + 1707 社区 + 45 K 线形态），PineScript v6 兼容
    - `oakscriptjs` 0.26.4 —— PineScript v6 兼容的脚本运行时（指标/策略/公式）
    三者合计约 2.5 万行，覆盖了"一个图表应用最难写的 70%"。
-3. **opentrader 唯一不可复用的部分是数据**：所有行情只走 `api.opentrader.markets` 一个 Cloudflare Worker 网关，token 在构建时编译进产物（`src-tauri/build.rs` 从 `OPENTRADER_GATEWAY_TOKEN` 读取）。本机 `.env` 里只有 `OPENTRADER_SERVER`，**没有网关 token，所以源码构建出来图表是空的**。
+3. **opentrader 唯一不可复用的部分是数据**：所有行情只走 `api.opentrader.markets` 一个 Cloudflare Worker 网关，token 在构建时编译进产物（上游 `src-tauri/build.rs` 从 `OPENTRADER_GATEWAY_TOKEN` 读取）。本机上游 `.env` 里只有 `OPENTRADER_SERVER`（指向本机网关进程的地址），**没有网关 token，所以源码构建出来图表是空的**。以下两个变量在 web-only 版本里均已废弃，代码中无引用。
 4. **建议路线**：先做 Web 版（Vite + SolidJS + lightweight-charts + 上述三件套），数据源按市场分别接，跑通"看盘 + 指标 + 绘图"闭环后再考虑桌面壳（Tauri）和回测。
 
 > **状态（2026-12-09）**：v0.1 已按「只接 Binance 现货加密 + 支持 PineScript 自定义脚本 + 数据自用」落地完成，UI 严格对齐 opentrader 布局。
 > 实现细节、token 表、代理四模式与踩坑记录见 **第 10 节**。
 
 ---
-
 ## 1. 目标与非目标
 
 ### 目标（v0.1 范围）
@@ -329,7 +328,7 @@ M1~M3 是并行度最高的部分，两个人可以同时开工。
 
 | 模式 | REST | WebSocket | 用途 |
 |---|---|---|---|
-| `direct` | 直连 `data-api.binance.vision` | 直连 `data-stream.binance.vision` | 默认，海外网络 |
+| `direct` | 直连 `data-api.binance.vision`（默认，可用 `VITE_BINANCE_REST_UPSTREAM` 覆盖） | 直连 `data-stream.binance.vision`（默认，可用 `VITE_BINANCE_WS_UPSTREAM` 覆盖） | 默认，海外网络 |
 | `prefix` | `<proxy>/<完整URL>` | `<proxy>/<完整URL>` | 自建反代（如 Cloudflare Worker） |
 | `query` | `<proxy>?url=<编码后的URL>` | 不支持（退回 direct） | CORS 代理服务 |
 | `dev` | 同源 `/binance-rest/*` | 同源 `/binance-ws/*` | 走 Vite 进程的 `HTTPS_PROXY` |
@@ -393,3 +392,30 @@ worker.js       1360 KB                指标计算 Worker（oakscriptjs + 指�
 
 `lightweight-charts-indicators` 主入口 18.7MB，**必须**走子路径 `lightweight-charts-indicators/loader` 的 `loadIndicator(id)`，否则构建直接爆。
 
+
+## 11. web-only 收敛与 Cloud backup（2026-12-10）
+
+### 11.1 只保留 web 端
+
+在 `cleanup/web-only` 分支上删掉全部桌面能力，`main` 保持不动（约定：较大改动开独立分支，只 commit 不 push）：
+
+- 删 `src-tauri/`（版本号唯一来源改为 `package.json`，运行时构建信息走 `src/data/build-info.ts`）；
+- 删独立窗口入口（ScreenerWindow / OakScriptWindow / openScreenerWindow）；
+- 删自动更新（`src/data/app-update.ts`、UpdateRequiredBanner）；
+- 删 AI 助手与 coding agent（`src/agent/`、`src/window/assistant/`、`src/data/assistant/`、AgentsTab）。
+
+共 78 文件 / -8355 行；vitest 与基线一致（仅 `wheel-helper` 的 macOS 已知失败）。
+
+### 11.2 Cloud backup（设置 → Cloud backup）
+
+浏览器 localStorage 是唯一持久化（173 个 `ot:` 键，同源隔离、约 5MB 配额），清站点数据即全丢。备份方案：
+
+- 范围：全部 `ot:` 键，排除 `ot:cloud:*`、社区 token、analytics-id 等运行态键（`src/data/cloud/snapshot.ts`）；
+- 存储：Google Drive 隐藏目录（scope 仅 `drive.appdata`），固定文件 `opentrader-backup.json`，PATCH 覆盖；
+- GIS token 模式：浏览器端 `google.accounts.oauth2`，客户端 ID 来自构建期环境变量 `VITE_GOOGLE_CLIENT_ID`（`.env.local`，见 `.env.example`；未配置时设置页可手填）；
+- 自动备份：任意 `ot:` 写入防抖 20s + 最小间隔 5 分钟；**恢复永远是显式两步操作，绝不自动恢复**；
+- 客户端 ID 是公开信息不是密钥，但按部署环境走环境变量，不进源码。
+
+### 11.3 已废弃的环境变量
+
+上游遗留的 `OPENTRADER_SERVER`、`OPENTRADER_GATEWAY_TOKEN`、`DATA_PROVIDER` 在 web-only 版本中**均无代码引用**：行情直连 Binance 公共只读接口（dev 由 `scripts/binance-forward.mjs` 转发），provider 由 `src/web/backend/index.ts` 的 `get_data_provider` 硬编码为 `binance`。生效的变量是 `VITE_GOOGLE_CLIENT_ID`、`VITE_BINANCE_REST_UPSTREAM` / `VITE_BINANCE_WS_UPSTREAM`（Binance 上游镜像，页面 direct 模式与 dev 转发器共用，见 `.env.example`；转发器同时接受不带 `VITE_` 前缀的 `BINANCE_REST_UPSTREAM` / `BINANCE_WS_UPSTREAM`），另有 `HTTPS_PROXY`/`HTTP_PROXY` 供 dev 转发器使用。

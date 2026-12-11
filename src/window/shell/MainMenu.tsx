@@ -14,7 +14,6 @@ import { Icon } from "../../components/Icon";
 import { createPopover } from "../../components/popover";
 import { startAlignedClamped } from "../../components/reading-direction";
 import { commands } from "../../bindings";
-import { installUpdate, updateReady } from "../../data/app-update";
 import { stepZoom, zoom, zoomPercent } from "../../data/app-zoom";
 import { openedLink, type OpenedLink } from "../../data/deep-link";
 import { ThemePicker } from "../header/AppSettingsDialog";
@@ -112,21 +111,6 @@ export function MainMenu(props: Props) {
         "z-index": 1000,
       }}
     >
-      {/* Update downloaded: the reference app's "Relaunch to update" row, above Settings. */}
-      <Show when={updateReady()}>
-        <button
-          type="button"
-          role="menuitem"
-          class="update-app-menu-item available"
-          onClick={() => {
-            installUpdate();
-            props.onClose();
-          }}
-        >
-          <Icon name="update-app-check" size={28} />
-          <span>Relaunch to update</span>
-        </button>
-      </Show>
       <For each={rows()}>{(r) => <MenuRow row={r} onClose={props.onClose} />}</For>
       <div class="profile-menu-sep" />
       {/* Zoom: every window, 10 % a step; the menu stays open. */}

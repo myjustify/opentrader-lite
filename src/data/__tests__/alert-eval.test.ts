@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import vectors from "../../../src-tauri/crates/core/src/alerts/vectors.json";
+import vectors from "./fixtures/alert-vectors.json";
 import {
   AlertEvalEngine,
   EVERY_TIME_SEC,

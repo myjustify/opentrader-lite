@@ -1,16 +1,13 @@
-import { defineConfig, searchForWorkspaceRoot } from "vite";
+import { defineConfig, loadEnv, searchForWorkspaceRoot } from "vite";
 // @ts-expect-error node builtin (the project has no @types/node)
 import { fileURLToPath } from "node:url";
 import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
-import tauriConf from "./src-tauri/tauri.conf.json";
+import pkg from "./package.json";
 // @ts-expect-error plain JavaScript plugin (scripts/)
 import { indicatorManifest } from "./scripts/indicator-manifest-plugin.mjs";
 // @ts-expect-error plain JavaScript plugin (scripts/)
 import { binanceForward } from "./scripts/binance-forward.mjs";
-
-// @ts-expect-error process is a nodejs global
-const host = process.env.TAURI_DEV_HOST;
 
 // Drawing core: vendored from deepentropy/lightweight-charts-drawing (its
 // src/core, and src/runtime for the chart bridge). Kept in the repo so the
@@ -35,7 +32,13 @@ const webCacheHeaders = () => ({
   },
 });
 
-export default defineConfig(async ({ mode }: { mode: string }) => ({
+export default defineConfig(async ({ mode }: { mode: string }) => {
+  // .env/.env.local (all names, not just VITE_*): the Binance forwarder reads
+  // its upstream bases from the environment, and Vite does not load these
+  // into process.env on its own.
+  const fileEnv = loadEnv(mode, process.cwd(), "");
+  for (const [k, v] of Object.entries(fileEnv)) if (!(k in process.env)) process.env[k] = v;
+  return {
   plugins: [
     solid(),
     tailwindcss(),
@@ -43,9 +46,8 @@ export default defineConfig(async ({ mode }: { mode: string }) => ({
     indicatorManifest(),
     // Vite watches only this project: also watch the drawing core so edits
     // there hot-reload here.
-    // The splash in index.html shows the app version (the installer's, from
-    // tauri.conf.json).
-    { name: "app-version", transformIndexHtml: (html: string) => html.replace("__APP_VERSION__", tauriConf.version) },
+    // The splash in index.html shows the app version (package.json's).
+    { name: "app-version", transformIndexHtml: (html: string) => html.replace("__APP_VERSION__", pkg.version) },
     // Market data: this build reads Binance from the page. Browsers cannot use
     // a proxy, so the dev server forwards /binance-rest and /binance-ws with
     // the machine's HTTPS_PROXY (see scripts/binance-forward.mjs).
@@ -78,27 +80,19 @@ export default defineConfig(async ({ mode }: { mode: string }) => ({
   },
   // The version, for the usage statistics (data/analytics.ts).
   define: {
-    "import.meta.env.VITE_APP_VERSION": JSON.stringify(tauriConf.version),
+    "import.meta.env.VITE_APP_VERSION": JSON.stringify(pkg.version),
   },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+  // Dev server: the web build's fixed port.
   clearScreen: false,
   server: {
     port: mode === "web" ? 1430 : 1420,
     strictPort: true,
-    host: host || false,
-    hmr: host
-      ? {
-          protocol: "ws",
-          host,
-          port: 1421,
-        }
-      : undefined,
     watch: {
       // Research files, dev builds (a cargo target can sit in .tmp), agent worktrees (whose node_modules link to
       // this one), the browser tool's logs and the deployed workers / site (deploy/, docs/) are not the app: watching
       // them makes the dev server crawl and reload.
-      ignored: ["**/src-tauri/**", "**/.tmp/**", "**/.claude/**", "**/.playwright-mcp/**", "**/deploy/**", "**/docs/**"],
+      ignored: ["**/.tmp/**", "**/.claude/**", "**/.playwright-mcp/**", "**/deploy/**", "**/docs/**"],
     },
     // No /api proxy: this build answers its commands in the page.
     fs: {
@@ -106,4 +100,5 @@ export default defineConfig(async ({ mode }: { mode: string }) => ({
       allow: [searchForWorkspaceRoot(process.cwd()), drawingCore, drawingRuntime],
     },
   },
-}));
+  };
+});

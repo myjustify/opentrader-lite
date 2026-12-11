@@ -349,13 +349,39 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
     }
     if (!(hi > -Infinity && lo < Infinity)) return;
     const styleKey = `${t.highLowLabels}|${t.highLowLines}|${t.highLowColor}|${t.highLowWidth}|${t.up}|${t.down}`;
-    const key = `${hi}|${lo}|${styleKey}`;
+    // The price scale draws no collision handling: when a high/low label sits
+    // on the last-price label it covers it (and the price under it). Hide the
+    // high/low label while the two are within a label height; it returns as
+    // soon as the price moves away. Re-evaluated on every live update (the
+    // caller runs this per quote / per visible-range change).
+    const last = cx.latestBar();
+    const yLast = last ? cx.series!.priceToCoordinate(last.close) : null;
+    // The last-price label is the countdown plate: up to three rows (price,
+    // percentage, countdown), centred on the price row and extending
+    // DOWNWARD — a plain distance check against the price row misses the
+    // rows under it.
+    const plate = cx.countdown.getState();
+    const rowH = t.scaleFontSize + 6;
+    const plateRows = plate.visible ? [plate.priceText, plate.pctText, plate.text].filter((r) => r.length > 0).length : 0;
+    const labelOverlaps = (price: number) => {
+      const y = cx.series!.priceToCoordinate(price);
+      if (y == null || yLast == null) return false;
+      if (plateRows > 0) {
+        const top = yLast - rowH / 2;
+        const bottom = top + rowH * plateRows;
+        return y + rowH / 2 > top && y - rowH / 2 < bottom;
+      }
+      return Math.abs(y - yLast) < rowH;
+    };
+    const showHi = t.highLowLabels && !labelOverlaps(hi);
+    const showLo = t.highLowLabels && !labelOverlaps(lo);
+    const key = `${hi}|${lo}|${showHi}|${showLo}|${styleKey}`;
     if (key === highLowKey && highLine && lowLine) return;
     const sameStyle = highLine && lowLine && highLowKey.endsWith(`|${styleKey}`);
     highLowKey = key;
     if (sameStyle) {
-      highLine!.applyOptions({ price: hi });
-      lowLine!.applyOptions({ price: lo });
+      highLine!.applyOptions({ price: hi, axisLabelVisible: showHi });
+      lowLine!.applyOptions({ price: lo, axisLabelVisible: showLo });
       return;
     }
     // High/low views (dark): dotted line, colour = the
@@ -363,7 +389,7 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
     // with a contrasting text colour.
     const lineStyle = LineStyle.Dotted;
     const labelBg = t.highLowColor || "#142e61";
-    const mk = (price: number, title: string) =>
+    const mk = (price: number, title: string, show: boolean) =>
       cx.series!.createPriceLine({
         price,
         color: t.highLowColor || "#808080",
@@ -371,15 +397,15 @@ export function createDecorations(cx: ChartCx): DecorationsApi {
         lineStyle,
         lineWidth: Math.max(1, Math.min(4, t.highLowWidth)) as 1 | 2 | 3 | 4,
         lineVisible: t.highLowLines,
-        axisLabelVisible: t.highLowLabels,
+        axisLabelVisible: show,
         axisLabelColor: labelBg,
         axisLabelTextColor: textColorOn(labelBg),
       });
     if (highLine) cx.series.removePriceLine(highLine);
     if (lowLine) cx.series.removePriceLine(lowLine);
     // The lines' own sense: a language may keep the English words on the chart.
-    highLine = mk(hi, translateAs("High", "chart"));
-    lowLine = mk(lo, translateAs("Low", "chart"));
+    highLine = mk(hi, translateAs("High", "chart"), showHi);
+    lowLine = mk(lo, translateAs("Low", "chart"), showLo);
   }
 
   /** Scales → "Countdown to bar close": refresh the axis label's remaining

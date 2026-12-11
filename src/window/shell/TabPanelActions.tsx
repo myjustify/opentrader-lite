@@ -10,7 +10,6 @@ import { Tooltip } from "../../components/Tooltip";
 import { MainMenu } from "./MainMenu";
 import type { ThemeSetting } from "./app-theme";
 import type { OpenedLink } from "../../data/deep-link";
-import { updateReady } from "../../data/app-update";
 import { zoom } from "../../data/app-zoom";
 import { isTauri, openNewWindow } from "./window-bridge";
 import { betaEnds, betaPrompt, initPaid, paidShown, realtimeElsewhere, realtimeNow, tierKnown } from "../../data/paid/plan";
@@ -106,35 +105,17 @@ export function TabPanelActions(props: Props) {
           <Icon name="tab-new-window" size={28} />
         </button>
       </Show>
-      {/* A downloaded update swaps the main-menu button for the reference app's green
-          "Update the app" button; it opens the same menu. */}
-      <Show
-        when={updateReady()}
-        fallback={
-          <button
-            type="button"
-            class={"action-button main-menu-button" + (anchor() ? " opened" : "")}
-            data-qa-id="main-menu-button"
-            title="Main menu"
-            aria-label="Main menu"
-            aria-haspopup="menu"
-            onClick={toggleMenu}
-          >
-            <Icon name="main-menu-meatballs" size={28} />
-          </button>
-        }
+      <button
+        type="button"
+        class={"action-button main-menu-button" + (anchor() ? " opened" : "")}
+        data-qa-id="main-menu-button"
+        title="Main menu"
+        aria-label="Main menu"
+        aria-haspopup="menu"
+        onClick={toggleMenu}
       >
-        <button
-          type="button"
-          class={"main-menu-button main-menu-update-app-button" + (anchor() ? " opened" : "")}
-          data-qa-id="main-menu-update-app-button"
-          aria-haspopup="menu"
-          onClick={toggleMenu}
-        >
-          <span class="main-menu-update-app-text">Update the app</span>
-          <Icon name="main-menu-meatballs" size={28} />
-        </button>
-      </Show>
+        <Icon name="main-menu-meatballs" size={28} />
+      </button>
       <Show when={anchor()}>
         {(a) => (
           <MainMenu
