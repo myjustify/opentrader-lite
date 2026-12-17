@@ -57,6 +57,10 @@ export type RemoteBackup = { id: string; name?: string; modifiedTime: string | n
 
 /** A live access token, kept in memory only. */
 let session: { value: string; expiresAt: number } | null = null;
+/** A token is only handed out while it has at least this much life left. */
+const TOKEN_MARGIN_MS = 60_000;
+/** Drops the token when it nears expiry, so `connected()` cannot stay true on a dead token. */
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
 /**
  * Whether a token is held, as a signal so the settings panel flips its
  * Connect/Disconnect button the moment the token arrives — a plain function
@@ -68,14 +72,32 @@ const clients = new Map<string, TokenClient>();
 let pending: { resolve: (t: TokenResponse) => void; reject: (e: Error) => void } | null = null;
 let loading: Promise<void> | null = null;
 
-/** True while an access token is held (it may still be near its expiry). */
+/** True while a usable access token is held (not expired, not about to). */
 export function connected(): boolean {
-  return connectedSig();
+  return connectedSig() && hasLiveToken();
+}
+
+/**
+ * A token that is still good for at least `marginMs` — synchronous, no network,
+ * no GIS call. Background work (the automatic backup) checks this so it can
+ * never fall back to a silent token refresh, which Google answers with a
+ * sign-in popup once the session needs interaction.
+ */
+export function hasLiveToken(marginMs = TOKEN_MARGIN_MS): boolean {
+  return session !== null && session.expiresAt > Date.now() + marginMs;
+}
+
+function clearSession(): void {
+  if (expiryTimer !== null) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+  session = null;
+  setConnectedSig(false);
 }
 
 export function disconnect(): void {
-  session = null;
-  setConnectedSig(false);
+  clearSession();
 }
 
 /** Load the GIS script once; it is the only Google code this app pulls in. */
@@ -128,7 +150,7 @@ function requestToken(clientId: string, interactive: boolean): Promise<TokenResp
 
 /** A usable access token: cached, else a silent refresh, else a new consent. */
 async function accessToken(clientId: string, interactive: boolean): Promise<string> {
-  if (session && session.expiresAt > Date.now() + 60_000) return session.value;
+  if (session && hasLiveToken()) return session.value;
   await loadGis();
   if (!interactive) {
     try {
@@ -143,7 +165,16 @@ async function accessToken(clientId: string, interactive: boolean): Promise<stri
 
 function keep(response: TokenResponse): string {
   const seconds = Number(response.expires_in ?? 3600) || 3600;
+  clearSession();
   session = { value: response.access_token as string, expiresAt: Date.now() + seconds * 1000 };
+  // Flip to disconnected a minute before expiry (the same margin hasLiveToken
+  // uses) so the panel offers Connect again and the automatic save stops
+  // instead of asking Google for a token on its own.
+  const msLeft = session.expiresAt - Date.now() - TOKEN_MARGIN_MS;
+  expiryTimer = setTimeout(() => {
+    expiryTimer = null;
+    clearSession();
+  }, Math.max(0, msLeft));
   setConnectedSig(true);
   return session.value;
 }
@@ -173,8 +204,7 @@ async function driveFetch(token: string, url: string, init: RequestInit = {}): P
     throw new DriveError(0, "Google Drive is unreachable (offline, or blocked by the network).");
   }
   if (res.status === 401) {
-    session = null;
-    setConnectedSig(false);
+    clearSession();
     throw new DriveAuthError("Google no longer accepts this session: connect again.");
   }
   return res;

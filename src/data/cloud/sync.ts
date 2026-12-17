@@ -27,6 +27,7 @@ import {
   downloadBackup,
   DriveAuthError,
   findBackup,
+  hasLiveToken,
   listBackups,
   uploadBackup,
   type RemoteBackup,
@@ -331,7 +332,10 @@ async function runAuto(): Promise<void> {
   // No live token: doing nothing is the point. An automatic save must never
   // start a Google flow by itself (a popup out of nowhere, a consent prompt);
   // the change stays dirty and uploads once the user connects.
-  if (!connected()) return;
+  // The margin is twice the one accessToken uses, so the token cannot lapse
+  // between this check and the upload starting and fall back to a silent
+  // refresh — the one GIS answers with a sign-in window.
+  if (!hasLiveToken(120_000)) return;
   const since = Date.now() - lastAutoAt;
   if (lastAutoAt && since < AUTO_MIN_GAP_MS) {
     timer = setTimeout(() => {
@@ -340,8 +344,10 @@ async function runAuto(): Promise<void> {
     }, AUTO_MIN_GAP_MS - since);
     return;
   }
-  // backupNow refreshes an expired token silently; if that needs the user, the
-  // panel says so the next time it is opened and the state stays dirty.
+  // The token checked above is still live, so this upload spends it directly
+  // and never asks Google for a new one. If Drive rejects it (401), the
+  // session is dropped and the panel asks to connect again; the state stays
+  // dirty for the next connect.
   dirty = false;
   const ok = await backupNow("auto").catch(() => false);
   if (ok) lastAutoAt = Date.now();
