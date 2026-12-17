@@ -117,8 +117,12 @@ function loadGis(): Promise<void> {
   return loading;
 }
 
-/** Runs the token request; `interactive` opens Google's account chooser. */
-function requestToken(clientId: string, interactive: boolean): Promise<TokenResponse> {
+/**
+ * Runs Google's token request. Only ever called from the user's Connect click:
+ * the account chooser window needs that click's activation, and no background
+ * path is allowed to open a window on its own.
+ */
+function requestToken(clientId: string): Promise<TokenResponse> {
   const oauth2 = window.google?.accounts?.oauth2;
   if (!oauth2) throw new DriveAuthError("Google's sign-in script is not loaded.");
   let client = clients.get(clientId);
@@ -144,23 +148,24 @@ function requestToken(clientId: string, interactive: boolean): Promise<TokenResp
   }
   return new Promise<TokenResponse>((resolve, reject) => {
     pending = { resolve, reject };
-    client.requestAccessToken(interactive ? { prompt: "select_account" } : { prompt: "" });
+    client.requestAccessToken({ prompt: "select_account" });
   });
 }
 
-/** A usable access token: cached, else a silent refresh, else a new consent. */
+/**
+ * A usable access token. `interactive` is the user's Connect click and may
+ * open Google's window. Otherwise the token must already be live: an expired
+ * session throws instead of trying a silent refresh, because Google may
+ * answer that with a sign-in window the user never asked for.
+ */
 async function accessToken(clientId: string, interactive: boolean): Promise<string> {
   if (session && hasLiveToken()) return session.value;
-  await loadGis();
   if (!interactive) {
-    try {
-      const silent = await requestToken(clientId, false);
-      return keep(silent);
-    } catch (e) {
-      throw e instanceof DriveAuthError ? new DriveAuthError("The Google session expired: connect again.") : e;
-    }
+    clearSession();
+    throw new DriveAuthError("The Google session expired: connect again.");
   }
-  return keep(await requestToken(clientId, true));
+  await loadGis();
+  return keep(await requestToken(clientId));
 }
 
 function keep(response: TokenResponse): string {

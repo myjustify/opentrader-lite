@@ -18,7 +18,7 @@ function stubGis() {
   vi.stubGlobal("window", { google: { accounts: { oauth2 } } });
 }
 
-import { connect, connected, disconnect, hasLiveToken } from "../drive";
+import { connect, connected, disconnect, DriveAuthError, hasLiveToken, listBackups } from "../drive";
 
 describe("Google session expiry", () => {
   beforeEach(() => {
@@ -69,5 +69,16 @@ describe("Google session expiry", () => {
     expect(connected()).toBe(true);
     expect(gis.requests).toBe(2);
     expect(gis.prompt).toBe("select_account");
+  });
+
+  it("an expired session fails a Drive call without asking Google for a token", async () => {
+    await connect("client-id");
+    vi.advanceTimersByTime(3_600_000);
+    expect(connected()).toBe(false);
+
+    // Whatever called this (a button, a background path) gets an error to
+    // show — never a silent token request that GIS turns into a sign-in popup.
+    await expect(listBackups("client-id")).rejects.toBeInstanceOf(DriveAuthError);
+    expect(gis.requests).toBe(1);
   });
 });
